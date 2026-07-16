@@ -1,13 +1,188 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
+  provider = "prisma-client-js"
   output   = "../../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum OtpType {
+  REGISTRATION
+  PASSWORD_RESET
+}
+
+enum JoinRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum GameStatus {
+  OPEN
+  FULL
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id              String   @id @default(uuid())
+  firstName       String
+  lastName        String
+  email           String   @unique
+  password        String
+  gender          Gender
+  age             Int
+  handicap        Float
+  phone           String?
+  location        String?
+  homeCourse      String?
+  about           String?  @db.Text
+  isEmailVerified Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  hostedGames                Game[]               @relation("HostedGames")
+  joinRequests               JoinRequest[]
+  sentMessages               Message[]
+  messageReadReceipts        MessageReadReceipt[]
+  reviewsGiven               Review[]             @relation("ReviewsGiven")
+  reviewsReceived            Review[]             @relation("ReviewsReceived")
+  conversationsAsHost        Conversation[]       @relation("ConversationHost")
+  conversationsAsParticipant Conversation[]       @relation("ConversationParticipant")
+
+  @@map("users")
+}
+
+model Otp {
+  id        String   @id @default(uuid())
+  email     String
+  code      String
+  type      OtpType
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email, type])
+  @@map("otps")
+}
+
+model Game {
+  id             String     @id @default(uuid())
+  hostId         String
+  host           User       @relation("HostedGames", fields: [hostId], references: [id], onDelete: Cascade)
+  courseName     String
+  locationName   String
+  latitude       Float
+  longitude      Float
+  date           DateTime   @db.Date
+  time           String
+  spotsAvailable Int
+  ageMin         Int
+  ageMax         Int
+  handicapMin    Float
+  handicapMax    Float
+  costPerRound   Decimal    @db.Decimal(10, 2)
+  notes          String?    @db.Text
+  status         GameStatus @default(OPEN)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  joinRequests  JoinRequest[]
+  conversations Conversation[]
+  reviews       Review[]
+
+  @@index([hostId])
+  @@index([date])
+  @@index([latitude, longitude])
+  @@map("games")
+}
+
+model JoinRequest {
+  id        String            @id @default(uuid())
+  gameId    String
+  game      Game              @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   String            @db.Text
+  status    JoinRequestStatus @default(PENDING)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([gameId, userId])
+  @@index([gameId])
+  @@index([userId])
+  @@map("join_requests")
+}
+
+model Conversation {
+  id            String   @id @default(uuid())
+  gameId        String
+  game          Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  hostId        String
+  host          User     @relation("ConversationHost", fields: [hostId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   User     @relation("ConversationParticipant", fields: [participantId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  messages Message[]
+
+  @@unique([gameId, participantId])
+  @@index([hostId])
+  @@index([participantId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content        String       @db.Text
+  isEdited       Boolean      @default(false)
+  isDeleted      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  readReceipts MessageReadReceipt[]
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model MessageReadReceipt {
+  id        String   @id @default(uuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt    DateTime @default(now())
+
+  @@unique([messageId, userId])
+  @@map("message_read_receipts")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  gameId     String
+  game       Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer   User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  revieweeId String
+  reviewee   User     @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Cascade)
+  rating     Int
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@unique([gameId, reviewerId, revieweeId])
+  @@map("reviews")
 }

@@ -1,44 +1,53 @@
-const express = require('express');
+require('dotenv').config();
 
-// Initialize Express app
+const express = require('express');
+const cors = require('cors');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./config/swagger');
+const apiRoutes = require('./routes');
+
 const app = express();
 
-// Middleware to parse JSON request bodies
+app.use(cors());
 app.use(express.json());
-
-// Middleware to parse URL-encoded request bodies
 app.use(express.urlencoded({ extended: true }));
 
-// Health check route
 app.get('/health', (req, res) => {
-  res.status(200).json({ 
-    status: 'OK', 
+  res.status(200).json({
+    status: 'OK',
     message: 'Server is running',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   });
 });
 
-// Import routes
-const userRoutes = require('./routes/user.routes');
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+  customSiteTitle: 'Golf Links API Docs',
+}));
 
-// Use routes
-app.use('/api/users', userRoutes);
+app.get('/api-docs.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerSpec);
+});
 
-// 404 handler - catch all undefined routes
+app.use('/api', apiRoutes);
+
 app.use((req, res) => {
-  res.status(404).json({ 
-    error: 'Not Found',
-    message: 'The requested resource does not exist'
+  res.status(404).json({
+    success: false,
+    message: 'The requested resource does not exist',
   });
 });
 
-// Global error handler
 app.use((err, req, res, next) => {
   console.error('Error:', err);
-  
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal Server Error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+
+  const statusCode = err.statusCode || 500;
+  const message = err.isOperational ? err.message : 'Internal Server Error';
+
+  res.status(statusCode).json({
+    success: false,
+    message,
+    ...(process.env.NODE_ENV === 'development' && !err.isOperational && { stack: err.stack }),
   });
 });
 

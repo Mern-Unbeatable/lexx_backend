@@ -1,0 +1,566 @@
+{
+  "info": {
+    "name": "Golf Links API",
+    "description": "Complete API collection for Golf Links backend.\n\n## Enums (uppercase strings)\n\n### Gender — `MALE` | `FEMALE` | `OTHER` | `PREFER_NOT_TO_SAY`\n- **Set:** `POST /api/auth/register` body `gender` (required). UI label \"Prefer not to say\" → send `PREFER_NOT_TO_SAY` (or the phrase; spaces are normalized).\n- **Update:** not supported (profile cannot change gender)\n- **Get:** not returned on profile endpoints\n\n### OtpType — `REGISTRATION` | `PASSWORD_RESET`\n- **Set (client):** `POST /api/auth/resend-otp` body `type`\n- **Set (server):** register → REGISTRATION OTP; forgot-password → PASSWORD_RESET OTP (do not send type there)\n- **Get:** internal only\n\n### JoinRequestStatus — `PENDING` | `ACCEPTED` | `DECLINED`\n- **Set PENDING:** automatic on `POST /api/games/:gameId/join` (body is only `{ message }` — never send status)\n- **Update ACCEPTED:** `PATCH /api/join-requests/:id/accept` (no body)\n- **Update DECLINED:** `PATCH /api/join-requests/:id/decline` (no body)\n- **Get:** read `status` from My Games hosting/joined responses and join create/accept/decline responses\n\n### GameStatus — `OPEN` | `FULL` | `COMPLETED` | `CANCELLED`\n- **Set OPEN:** automatic default on `POST /api/games` (do not send status)\n- **Update FULL:** automatic when spots fill after accepts\n- **Update COMPLETED:** automatic for past games when loading past My Games\n- **CANCELLED:** in DB enum only — no cancel API yet\n- **Get:** read `status` on game objects from Find Games, Get Game By ID, My Games",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "gameId", "value": "" },
+    { "key": "joinRequestId", "value": "" },
+    { "key": "conversationId", "value": "" },
+    { "key": "messageId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "resetToken", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "description": "Creates user + REGISTRATION OTP.\n\n**Enum — Gender:** `MALE` | `FEMALE` | `OTHER` | `PREFER_NOT_TO_SAY` (UI: \"Prefer not to say\"). Required. Gender cannot be updated later via profile.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"James Whitfield\",\n  \"email\": \"james@example.com\",\n  \"password\": \"password123\",\n  \"gender\": \"MALE\",\n  \"age\": 38,\n  \"handicap\": 14\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const json = pm.response.json();",
+                  "    pm.collectionVariables.set('userEmail', pm.request.body.raw ? JSON.parse(pm.request.body.raw).email : '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.token) {",
+                  "        pm.collectionVariables.set('token', json.data.token);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"james@example.com\",\n  \"code\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/verify-email"
+          }
+        },
+        {
+          "name": "Resend OTP",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "description": "**Enum — OtpType:** body `type` must be `REGISTRATION` (signup) or `PASSWORD_RESET` (forgot password).",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"james@example.com\",\n  \"type\": \"REGISTRATION\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/resend-otp"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.token) {",
+                  "        pm.collectionVariables.set('token', json.data.token);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"james@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "description": "Creates a PASSWORD_RESET OTP automatically. Do **not** send OtpType — only `{ email }`.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"james@example.com\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Verify Reset OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.resetToken) {",
+                  "        pm.collectionVariables.set('resetToken', json.data.resetToken);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"james@example.com\",\n  \"code\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/verify-reset-otp"
+          }
+        },
+        {
+          "name": "Set New Password",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resetToken\": \"{{resetToken}}\",\n  \"newPassword\": \"newpassword123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/set-new-password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Location",
+      "item": [
+        {
+          "name": "Search Locations",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/location/search?q=Sunningdale&page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "location", "search"],
+              "query": [
+                { "key": "q", "value": "Sunningdale" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reverse Geocode",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/location/reverse?lat=51.4012&lon=-0.6356",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "location", "reverse"],
+              "query": [
+                { "key": "lat", "value": "51.4012" },
+                { "key": "lon", "value": "-0.6356" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Games",
+      "item": [
+        {
+          "name": "Host Game",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.id) {",
+                  "        pm.collectionVariables.set('gameId', json.data.id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Creates game with GameStatus `OPEN` by default. Do **not** send `status` — it is server-managed (OPEN → FULL → COMPLETED).",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseName\": \"Sunningdale Golf Club\",\n  \"locationName\": \"Sunningdale, Berkshire, UK\",\n  \"latitude\": 51.4012,\n  \"longitude\": -0.6356,\n  \"date\": \"2026-07-19\",\n  \"time\": \"08:30\",\n  \"spotsAvailable\": 3,\n  \"ageMin\": 25,\n  \"ageMax\": 60,\n  \"handicapMin\": 0,\n  \"handicapMax\": 18,\n  \"costPerRound\": 35,\n  \"notes\": \"Happy to share a buggy. Meeting at the pro shop 15 mins before.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/games"
+          }
+        },
+        {
+          "name": "Find Games",
+          "request": {
+            "method": "GET",
+            "description": "Returns other users' upcoming games with GameStatus `OPEN` or `FULL`. Read `status` on each game. Your own hosted games are excluded.",
+            "url": {
+              "raw": "{{baseUrl}}/api/games?latitude=51.4012&longitude=-0.6356&radiusKm=50&sort=latest_first&page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "games"],
+              "query": [
+                { "key": "latitude", "value": "51.4012" },
+                { "key": "longitude", "value": "-0.6356" },
+                { "key": "radiusKm", "value": "50" },
+                { "key": "sort", "value": "latest_first" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Game By ID",
+          "request": {
+            "method": "GET",
+            "description": "Returns game details including server-managed GameStatus (`status` field).",
+            "url": "{{baseUrl}}/api/games/{{gameId}}"
+          }
+        },
+        {
+          "name": "Request to Join",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.id) {",
+                  "        pm.collectionVariables.set('joinRequestId', json.data.id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Creates join request with JoinRequestStatus `PENDING`. Body is only `{ message }` — never send `status`. Host changes status via Accept/Decline.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Looking forward to a good round!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/games/{{gameId}}/join"
+          }
+        }
+      ]
+    },
+    {
+      "name": "My Games",
+      "item": [
+        {
+          "name": "Get Tab Counts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/my-games/counts"
+          }
+        },
+        {
+          "name": "Get Hosting Games (Upcoming)",
+          "request": {
+            "method": "GET",
+            "description": "**Get statuses:** each game has GameStatus `status`; nested `joinRequests[].status` is JoinRequestStatus (`PENDING` | `ACCEPTED` | `DECLINED`).",
+            "url": {
+              "raw": "{{baseUrl}}/api/my-games/hosting?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "my-games", "hosting"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Joined Games (Upcoming)",
+          "request": {
+            "method": "GET",
+            "description": "**Get statuses:** your join request `status` (JoinRequestStatus) and nested `game.status` (GameStatus).",
+            "url": {
+              "raw": "{{baseUrl}}/api/my-games/joined?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "my-games", "joined"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Past Hosted Games",
+          "request": {
+            "method": "GET",
+            "description": "Past hosted games. Server may mark GameStatus as `COMPLETED` when date/time has passed.",
+            "url": {
+              "raw": "{{baseUrl}}/api/my-games/past/hosted?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "my-games", "past", "hosted"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Past Joined Games",
+          "request": {
+            "method": "GET",
+            "description": "Your past ACCEPTED joins. Game status treated as COMPLETED for past games.",
+            "url": {
+              "raw": "{{baseUrl}}/api/my-games/past/joined?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "my-games", "past", "joined"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Join Requests",
+      "description": "JoinRequestStatus is NOT updated by sending a status field. Use Accept → ACCEPTED or Decline → DECLINED.",
+      "item": [
+        {
+          "name": "Accept Request",
+          "request": {
+            "method": "PATCH",
+            "description": "Host-only. Sets JoinRequestStatus to `ACCEPTED` (no body). May set GameStatus to `FULL` when spots are filled. Creates chat conversation.",
+            "url": "{{baseUrl}}/api/join-requests/{{joinRequestId}}/accept"
+          }
+        },
+        {
+          "name": "Decline Request",
+          "request": {
+            "method": "PATCH",
+            "description": "Host-only. Sets JoinRequestStatus to `DECLINED` (no body).",
+            "url": "{{baseUrl}}/api/join-requests/{{joinRequestId}}/decline"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profile/me"
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "description": "Editable: firstName, lastName, phone, location, homeCourse, about. Cannot update Gender or status enums here.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"James\",\n  \"lastName\": \"Whitfield\",\n  \"phone\": \"+44 7700 900142\",\n  \"location\": \"Surrey, England\",\n  \"homeCourse\": \"Sunningdale Golf Club\",\n  \"about\": \"Passionate golfer with a love for links courses.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/profile/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "item": [
+        {
+          "name": "Get Conversations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.length > 0) {",
+                  "        pm.collectionVariables.set('conversationId', json.data[0].id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/conversations?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "conversations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Messages",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/conversations/{{conversationId}}/messages?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "conversations", "{{conversationId}}", "messages"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Message",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.id) {",
+                  "        pm.collectionVariables.set('messageId', json.data.id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Hello! Looking forward to the round.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/chat/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Mark Messages Seen",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messageIds\": [\"{{messageId}}\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/chat/conversations/{{conversationId}}/seen"
+          }
+        },
+        {
+          "name": "Edit Message",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Hello! Looking forward to the round tomorrow.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/chat/messages/{{messageId}}"
+          }
+        },
+        {
+          "name": "Delete Message",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/chat/messages/{{messageId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "item": [
+        {
+          "name": "Submit Review (rating only)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revieweeId\": \"{{userId}}\",\n  \"rating\": 5\n}"
+            },
+            "url": "{{baseUrl}}/api/reviews/{{gameId}}"
+          }
+        }
+      ]
+    }
+  ]
+}

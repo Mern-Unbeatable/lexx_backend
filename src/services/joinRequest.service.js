@@ -1,0 +1,541 @@
+const prisma = require('../config/database');
+const AppError = require('../utils/appError');
+const { isGamePast } = require('../utils/gameDate');
+const { formatUserName } = require('../utils/name');
+
+const createJoinRequest = async (userId, gameId, message) => {
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    include: {
+      joinRequests: { where: { status: 'ACCEPTED' } },
+    },
+  });
+
+  if (!game) {
+    throw new AppError('Game not found', 404);
+  }
+
+  if (game.hostId === userId) {
+    throw new AppError('You cannot join your own game', 400);
+  }
+
+  if (isGamePast(game.date, game.time)) {
+    throw new AppError('This game has already passed', 400);
+  }
+
+  if (game.status !== 'OPEN') {
+    throw new AppError('This game is not accepting join requests', 400);
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AppError('User not found', 404);
+  }
+
+  if (user.age < game.ageMin || user.age > game.ageMax) {
+    throw new AppError(
+      `Your age (${user.age}) does not meet the game requirement (${game.ageMin}-${game.ageMax})`,
+      400
+    );
+  }
+
+  if (user.handicap < game.handicapMin || user.handicap > game.handicapMax) {
+    throw new AppError(
+      `Your handicap (${user.handicap}) does not meet the game requirement (${game.handicapMin}-${game.handicapMax})`,
+      400
+    );
+  }
+
+  const existingRequest = await prisma.joinRequest.findUnique({
+    where: { gameId_userId: { gameId, userId } },
+  });
+
+  if (existingRequest) {
+    throw new AppError('You have already requested to join this game', 409);
+  }
+
+  const acceptedCount = game.joinRequests.length;
+  if (acceptedCount >= game.spotsAvailable) {
+    throw new AppError('No spots available for this game', 400);
+  }
+
+  const joinRequest = await prisma.joinRequest.create({
+    data: {
+      gameId,
+      userId,
+      message,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          age: true,
+          handicap: true,
+        },
+      },
+    },
+  });
+
+  return formatJoinRequest(joinRequest);
+};
+
+const acceptJoinRequest = async (hostId, requestId) => {
+  const joinRequest = await prisma.joinRequest.findUnique({
+    where: { id: requestId },
+    include: {
+      game: {
+        include: {
+          joinRequests: { where: { status: 'ACCEPTED' } },
+        },
+      },
+      user: true,
+    },
+  });
+
+  if (!joinRequest) {
+    throw new AppError('Join request not found', 404);
+  }
+
+  if (joinRequest.game.hostId !== hostId) {
+    throw new AppError('You are not authorized to manage this request', 403);
+  }
+
+  if (joinRequest.status !== 'PENDING') {
+    throw new AppError('This request has already been processed', 400);
+  }
+
+  const acceptedCount = joinRequest.game.joinRequests.length;
+  if (acceptedCount >= joinRequest.game.spotsAvailable) {
+    throw new AppError('No spots available', 400);
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const request = await tx.joinRequest.update({
+      where: { id: requestId },
+      data: { status: 'ACCEPTED' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            age: true,
+            handicap: true,
+            reviewsReceived: { select: { rating: true } },
+          },
+        },
+      },
+    });
+
+    const newAcceptedCount = acceptedCount + 1;
+    if (newAcceptedCount >= joinRequest.game.spotsAvailable) {
+      await tx.game.update({
+        where: { id: joinRequest.gameId },
+        data: { status: 'FULL' },
+      });
+    }
+
+    await tx.conversation.upsert({
+      where: {
+        gameId_participantId: {
+          gameId: joinRequest.gameId,
+          participantId: joinRequest.userId,
+        },
+      },
+      create: {
+        gameId: joinRequest.gameId,
+        hostId,
+        participantId: joinRequest.userId,
+      },
+      update: {},
+    });
+
+    return request;
+  });
+
+  return formatJoinRequest(updated);
+};
+
+const declineJoinRequest = async (hostId, requestId) => {
+  const joinRequest = await prisma.joinRequest.findUnique({
+    where: { id: requestId },
+    include: { game: true },
+  });
+
+  if (!joinRequest) {
+    throw new AppError('Join request not found', 404);
+  }
+
+  if (joinRequest.game.hostId !== hostId) {
+    throw new AppError('You are not authorized to manage this request', 403);
+  }
+
+  if (joinRequest.status !== 'PENDING') {
+    throw new AppError('This request has already been processed', 400);
+  }
+
+  const updated = await prisma.joinRequest.update({
+    where: { id: requestId },
+    data: { status: 'DECLINED' },
+    include: {
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          age: true,
+          handicap: true,
+        },
+      },
+    },
+  });
+
+  return formatJoinRequest(updated);
+};
+
+const markGamesCompleted = async (gameIds) => {
+  const uniqueIds = [...new Set(gameIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return;
+
+  await prisma.game.updateMany({
+    where: {
+      id: { in: uniqueIds },
+      status: { in: ['OPEN', 'FULL'] },
+    },
+    data: { status: 'COMPLETED' },
+  });
+};
+
+const getHostingGames = async (hostId) => {
+  const games = await prisma.game.findMany({
+    where: { hostId },
+    include: {
+      joinRequests: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              age: true,
+              handicap: true,
+              reviewsReceived: { select: { rating: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      },
+    },
+    orderBy: [{ date: 'asc' }, { time: 'asc' }],
+  });
+
+  const upcoming = [];
+  const past = [];
+
+  for (const game of games) {
+    const formatted = {
+      id: game.id,
+      courseName: game.courseName,
+      locationName: game.locationName,
+      date: game.date,
+      time: game.time,
+      spotsAvailable: game.spotsAvailable,
+      costPerRound: parseFloat(game.costPerRound),
+      status: game.status,
+      joinRequests: game.joinRequests.map(formatJoinRequest),
+      pendingCount: game.joinRequests.filter((r) => r.status === 'PENDING').length,
+    };
+
+    if (isGamePast(game.date, game.time)) {
+      past.push({ ...formatted, status: 'COMPLETED' });
+    } else {
+      upcoming.push(formatted);
+    }
+  }
+
+  await markGamesCompleted(past.map((game) => game.id));
+
+  return { upcoming, past };
+};
+
+const formatPastHostedGame = (game) => {
+  const acceptedRequests = game.joinRequests.filter((r) => r.status === 'ACCEPTED');
+  const reviewedIds = game.reviews.map((r) => r.revieweeId);
+  const needsReview = acceptedRequests.some((r) => !reviewedIds.includes(r.userId));
+
+  return {
+    id: game.id,
+    courseName: game.courseName,
+    locationName: game.locationName,
+    date: game.date,
+    time: game.time,
+    spotsAvailable: game.spotsAvailable,
+    costPerRound: parseFloat(game.costPerRound),
+    status: 'COMPLETED',
+    needsReview,
+    participants: acceptedRequests.map((request) => {
+      const existingReview = game.reviews.find((review) => review.revieweeId === request.userId);
+
+      return {
+        id: request.user.id,
+        name: formatUserName(request.user),
+        age: request.user.age,
+        handicap: request.user.handicap,
+        reviewed: !!existingReview,
+        rating: existingReview ? existingReview.rating : null,
+      };
+    }),
+  };
+};
+
+const getPastHostedGames = async (userId) => {
+  const hostedGames = await prisma.game.findMany({
+    where: { hostId: userId },
+    include: {
+      joinRequests: {
+        where: { status: 'ACCEPTED' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              age: true,
+              handicap: true,
+            },
+          },
+        },
+      },
+      reviews: {
+        select: { revieweeId: true, rating: true },
+      },
+    },
+    orderBy: [{ date: 'desc' }, { time: 'desc' }],
+  });
+
+  const pastGames = hostedGames.filter((game) => isGamePast(game.date, game.time));
+  await markGamesCompleted(pastGames.map((game) => game.id));
+
+  return pastGames.map(formatPastHostedGame);
+};
+
+const getPastJoinedGames = async (userId) => {
+  const joinedRequests = await prisma.joinRequest.findMany({
+    where: { userId, status: 'ACCEPTED' },
+    include: {
+      game: {
+        include: {
+          host: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              age: true,
+              handicap: true,
+              reviewsReceived: { select: { rating: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const pastRequests = joinedRequests.filter((request) =>
+    isGamePast(request.game.date, request.game.time)
+  );
+  await markGamesCompleted(pastRequests.map((request) => request.game.id));
+
+  return pastRequests.map((request) => {
+    const ratings = request.game.host.reviewsReceived || [];
+    const avgRating =
+      ratings.length > 0
+        ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
+        : null;
+
+    return {
+      id: request.id,
+      status: request.status,
+      message: request.message,
+      game: {
+        id: request.game.id,
+        courseName: request.game.courseName,
+        locationName: request.game.locationName,
+        date: request.game.date,
+        time: request.game.time,
+        costPerRound: parseFloat(request.game.costPerRound),
+        status: 'COMPLETED',
+      },
+      host: {
+        id: request.game.host.id,
+        name: formatUserName(request.game.host),
+        age: request.game.host.age,
+        handicap: request.game.host.handicap,
+        rating: avgRating,
+        reviewCount: ratings.length,
+      },
+    };
+  });
+};
+
+const getJoinedGames = async (userId) => {
+  const requests = await prisma.joinRequest.findMany({
+    where: { userId },
+    include: {
+      game: {
+        include: {
+          host: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              age: true,
+              handicap: true,
+              reviewsReceived: { select: { rating: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const upcoming = [];
+  const past = [];
+
+  for (const request of requests) {
+    const ratings = request.game.host.reviewsReceived || [];
+    const avgRating =
+      ratings.length > 0
+        ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
+        : null;
+
+    const formatted = {
+      id: request.id,
+      status: request.status,
+      message: request.message,
+      game: {
+        id: request.game.id,
+        courseName: request.game.courseName,
+        locationName: request.game.locationName,
+        date: request.game.date,
+        time: request.game.time,
+        costPerRound: parseFloat(request.game.costPerRound),
+      },
+      host: {
+        id: request.game.host.id,
+        name: formatUserName(request.game.host),
+        age: request.game.host.age,
+        handicap: request.game.host.handicap,
+        rating: avgRating,
+        reviewCount: ratings.length,
+      },
+      canChat: request.status === 'ACCEPTED',
+    };
+
+    if (isGamePast(request.game.date, request.game.time)) {
+      if (request.status === 'ACCEPTED') {
+        past.push({
+          ...formatted,
+          game: { ...formatted.game, status: 'COMPLETED' },
+        });
+      }
+    } else {
+      upcoming.push(formatted);
+    }
+  }
+
+  await markGamesCompleted(past.map((item) => item.game.id));
+
+  return { upcoming, past };
+};
+
+const getMyGamesCounts = async (userId) => {
+  const [hostingGames, joinedRequests] = await Promise.all([
+    prisma.game.findMany({
+      where: { hostId: userId },
+      include: {
+        joinRequests: { where: { status: 'ACCEPTED' }, select: { userId: true } },
+        reviews: { select: { revieweeId: true } },
+      },
+    }),
+    prisma.joinRequest.findMany({
+      where: { userId },
+      include: { game: { select: { date: true, time: true } } },
+    }),
+  ]);
+
+  const hostingUpcoming = hostingGames.filter((g) => !isGamePast(g.date, g.time)).length;
+  const joinedUpcoming = joinedRequests.filter(
+    (r) => !isGamePast(r.game.date, r.game.time)
+  ).length;
+
+  const pastHostedGames = hostingGames.filter((g) => isGamePast(g.date, g.time));
+  const pastJoinedCount = joinedRequests.filter(
+    (r) => r.status === 'ACCEPTED' && isGamePast(r.game.date, r.game.time)
+  ).length;
+
+  let pastHostedToReview = 0;
+  for (const game of pastHostedGames) {
+    const acceptedCount = game.joinRequests.length;
+    if (acceptedCount === 0) continue;
+
+    const reviewedIds = new Set(game.reviews.map((review) => review.revieweeId));
+    const hasPendingReview = game.joinRequests.some(
+      (request) => !reviewedIds.has(request.userId)
+    );
+
+    if (hasPendingReview) {
+      pastHostedToReview++;
+    }
+  }
+
+  return {
+    hosting: hostingUpcoming,
+    joined: joinedUpcoming,
+    past: {
+      hosted: pastHostedGames.length,
+      joined: pastJoinedCount,
+      hostedToReview: pastHostedToReview,
+      total: pastHostedGames.length + pastJoinedCount,
+    },
+  };
+};
+
+const formatJoinRequest = (request) => {
+  const ratings = request.user?.reviewsReceived || [];
+  const avgRating =
+    ratings.length > 0
+      ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
+      : null;
+
+  return {
+    id: request.id,
+    status: request.status,
+    message: request.message,
+    createdAt: request.createdAt,
+    user: request.user
+      ? {
+          id: request.user.id,
+          name: formatUserName(request.user),
+          age: request.user.age,
+          handicap: request.user.handicap,
+          rating: avgRating,
+          reviewCount: ratings.length,
+        }
+      : undefined,
+  };
+};
+
+module.exports = {
+  createJoinRequest,
+  acceptJoinRequest,
+  declineJoinRequest,
+  getHostingGames,
+  getJoinedGames,
+  getPastHostedGames,
+  getPastJoinedGames,
+  getMyGamesCounts,
+};
