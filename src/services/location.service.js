@@ -83,6 +83,7 @@ const searchLocations = async (query, limit = 6) => {
     q,
     format: 'json',
     addressdetails: '1',
+    countrycodes: 'gb',
     limit: String(safeLimit),
   });
 

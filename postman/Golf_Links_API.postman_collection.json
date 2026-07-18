@@ -196,12 +196,17 @@
           "name": "Search Locations",
           "request": {
             "method": "GET",
+            "description": "Search the entire United Kingdom only (England, Scotland, Wales, and Northern Ireland). The `q` parameter accepts a postcode (for example `SW1A 1AA`), partial postcode, street address, town, city, or place name.",
             "url": {
-              "raw": "{{baseUrl}}/api/location/search?q=Sunningdale&page=1&limit=10",
+              "raw": "{{baseUrl}}/api/location/search?q=SW1A%201AA&page=1&limit=10",
               "host": ["{{baseUrl}}"],
               "path": ["api", "location", "search"],
               "query": [
-                { "key": "q", "value": "Sunningdale" },
+                {
+                  "key": "q",
+                  "value": "SW1A 1AA",
+                  "description": "UK postcode, partial postcode, address, town, city, or place name"
+                },
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "10" }
               ]

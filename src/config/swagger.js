@@ -646,14 +646,22 @@ Values are **uppercase strings**. Clients send them only where documented below;
       '/api/location/search': {
         get: {
           tags: ['Location'],
-          summary: 'Search locations via Nominatim',
+          summary: 'Search UK locations by address or postcode',
+          description:
+            'Searches the entire United Kingdom only (England, Scotland, Wales, and Northern Ireland). The `q` value may be a postcode such as `SW1A 1AA`, a partial postcode, a street address, town, city, or place name.',
           security: [{ bearerAuth: [] }],
           parameters: [
-            { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
+            {
+              name: 'q',
+              in: 'query',
+              required: true,
+              description: 'UK address, place name, or postcode',
+              schema: { type: 'string', example: 'SW1A 1AA' },
+            },
             { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
             { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
           ],
-          responses: { 200: { description: 'Paginated location suggestions' } },
+          responses: { 200: { description: 'Paginated UK location suggestions' } },
         },
       },
       '/api/location/reverse': {
