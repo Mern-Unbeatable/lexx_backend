@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const prisma = require('../config/database');
 const AppError = require('../utils/appError');
 const { generateOtp, getOtpExpiry } = require('../utils/otp');
-const { sendOtpEmail } = require('../utils/email');
+const { queueOtpEmail } = require('../utils/email');
 const { signPasswordResetToken, signToken, verifyPasswordResetToken } = require('../utils/jwt');
 const { splitFullName } = require('../utils/name');
 
@@ -41,12 +41,12 @@ const register = async (data) => {
     },
   });
 
-  await createAndSendOtp(email, 'REGISTRATION');
+  await createAndQueueOtp(email, 'REGISTRATION');
 
   return user;
 };
 
-const createAndSendOtp = async (email, type) => {
+const createAndQueueOtp = async (email, type) => {
   await prisma.otp.deleteMany({ where: { email, type } });
 
   const code = generateOtp();
@@ -56,7 +56,7 @@ const createAndSendOtp = async (email, type) => {
     data: { email, code, type, expiresAt },
   });
 
-  await sendOtpEmail(email, code, type);
+  queueOtpEmail(email, code, type);
 };
 
 const verifyEmail = async (email, code) => {
@@ -105,7 +105,7 @@ const resendOtp = async (email, type = 'REGISTRATION') => {
     throw new AppError('Email is already verified', 400);
   }
 
-  await createAndSendOtp(email, type);
+  await createAndQueueOtp(email, type);
 
   return { message: 'OTP sent successfully' };
 };
@@ -148,7 +148,7 @@ const forgotPassword = async (email) => {
     throw new AppError('User not found', 404);
   }
 
-  await createAndSendOtp(email, 'PASSWORD_RESET');
+  await createAndQueueOtp(email, 'PASSWORD_RESET');
 
   return { message: 'OTP sent to your email' };
 };

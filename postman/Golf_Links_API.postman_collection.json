@@ -7,6 +7,7 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:3000" },
     { "key": "token", "value": "" },
+    { "key": "courseId", "value": "1487" },
     { "key": "gameId", "value": "" },
     { "key": "joinRequestId", "value": "" },
     { "key": "conversationId", "value": "" },
@@ -195,8 +196,9 @@
         {
           "name": "Search Locations",
           "request": {
+            "auth": { "type": "noauth" },
             "method": "GET",
-            "description": "Search the entire United Kingdom only (England, Scotland, Wales, and Northern Ireland). The `q` parameter accepts a postcode (for example `SW1A 1AA`), partial postcode, street address, town, city, or place name.",
+            "description": "Search the United Kingdom and Republic of Ireland. The `q` parameter accepts a postcode, Eircode, partial code, address, town, city, place, or golf course name.",
             "url": {
               "raw": "{{baseUrl}}/api/location/search?q=SW1A%201AA&page=1&limit=10",
               "host": ["{{baseUrl}}"],
@@ -205,7 +207,7 @@
                 {
                   "key": "q",
                   "value": "SW1A 1AA",
-                  "description": "UK postcode, partial postcode, address, town, city, or place name"
+                  "description": "UK/Ireland postcode, Eircode, address, town, city, place, or course name"
                 },
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "10" }
@@ -216,6 +218,7 @@
         {
           "name": "Reverse Geocode",
           "request": {
+            "auth": { "type": "noauth" },
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/location/reverse?lat=51.4012&lon=-0.6356",
@@ -224,6 +227,60 @@
               "query": [
                 { "key": "lat", "value": "51.4012" },
                 { "key": "lon", "value": "-0.6356" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Golf Courses",
+      "description": "Search the stored 2,861-course catalogue, then use the selected course ID to load UK/Ireland location suggestions.",
+      "item": [
+        {
+          "name": "Get All / Search Courses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    if (json.data && json.data.length > 0) {",
+                  "        pm.collectionVariables.set('courseId', json.data[0].id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "description": "Returns all matching courses without pagination, alphabetically by name. IDs follow the same alphabetical order. Omit `search` to retrieve all 2,861 courses.",
+            "url": {
+              "raw": "{{baseUrl}}/api/courses?search=Sunningdale",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "courses"],
+              "query": [
+                { "key": "search", "value": "Sunningdale" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Selected Course Locations",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "description": "Returns location suggestions for the selected course in the UK or Republic of Ireland.",
+            "url": {
+              "raw": "{{baseUrl}}/api/courses/{{courseId}}/locations?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "courses", "{{courseId}}", "locations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
               ]
             }
           }
@@ -264,8 +321,9 @@
         {
           "name": "Find Games",
           "request": {
+            "auth": { "type": "noauth" },
             "method": "GET",
-            "description": "Returns other users' upcoming games with GameStatus `OPEN` or `FULL`. Read `status` on each game. Your own hosted games are excluded.",
+            "description": "Public endpoint. Returns all matching upcoming OPEN/FULL games without login. A frontend may send a valid Bearer token to exclude the current user's hosted games.",
             "url": {
               "raw": "{{baseUrl}}/api/games?latitude=51.4012&longitude=-0.6356&radiusKm=50&sort=latest_first&page=1&limit=10",
               "host": ["{{baseUrl}}"],
@@ -284,8 +342,9 @@
         {
           "name": "Get Game By ID",
           "request": {
+            "auth": { "type": "noauth" },
             "method": "GET",
-            "description": "Returns game details including server-managed GameStatus (`status` field).",
+            "description": "Public endpoint; no login required. Returns game details including server-managed GameStatus (`status` field).",
             "url": "{{baseUrl}}/api/games/{{gameId}}"
           }
         },
@@ -308,7 +367,7 @@
           ],
           "request": {
             "method": "POST",
-            "description": "Creates join request with JoinRequestStatus `PENDING`. Body is only `{ message }` — never send `status`. Host changes status via Accept/Decline.",
+            "description": "Login required. Creates join request with JoinRequestStatus `PENDING`. Body is only `{ message }` — never send `status`. Host changes status via Accept/Decline.",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",

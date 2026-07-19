@@ -252,6 +252,27 @@ Values are **uppercase strings**. Clients send them only where documented below;
             hasNext: { type: 'boolean', example: true },
           },
         },
+        GolfCourse: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 1487 },
+            name: { type: 'string', example: 'Sunningdale (New)' },
+          },
+        },
+        LocationSuggestion: {
+          type: 'object',
+          properties: {
+            placeId: { type: 'integer' },
+            displayName: {
+              type: 'string',
+              example: 'Sunningdale Golf Club, Ridgemount Road, Sunningdale, United Kingdom',
+            },
+            latitude: { type: 'number', example: 51.4012 },
+            longitude: { type: 'number', example: -0.6356 },
+            type: { type: 'string', example: 'golf_course' },
+            address: { type: 'object' },
+          },
+        },
       },
     },
     paths: {
@@ -431,10 +452,9 @@ Values are **uppercase strings**. Clients send them only where documented below;
         },
         get: {
           tags: ['Games'],
-          summary: 'Find games (excludes own games)',
+          summary: 'Find games (public)',
           description:
-            'Returns other users\' upcoming games with GameStatus `OPEN` or `FULL`. Each item includes `status`. Your own hosted games are excluded (use `/api/my-games/hosting`).',
-          security: [{ bearerAuth: [] }],
+            'No login required. Returns upcoming games with GameStatus `OPEN` or `FULL`. If a valid Bearer token is provided, the caller\'s own hosted games are excluded; anonymous callers receive all matching games.',
           parameters: [
             { name: 'page', in: 'query', schema: { type: 'integer', default: 1, minimum: 1 } },
             { name: 'limit', in: 'query', schema: { type: 'integer', default: 10, minimum: 1, maximum: 100 } },
@@ -457,8 +477,8 @@ Values are **uppercase strings**. Clients send them only where documented below;
         get: {
           tags: ['Games'],
           summary: 'Get game by ID',
-          description: 'Returns game details including server-managed `status` (GameStatus).',
-          security: [{ bearerAuth: [] }],
+          description:
+            'Public endpoint; no login required. Returns game details including server-managed `status` (GameStatus).',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { 200: { description: 'Game details including status' } },
         },
@@ -468,7 +488,7 @@ Values are **uppercase strings**. Clients send them only where documented below;
           tags: ['Join Requests'],
           summary: 'Request to join a game',
           description:
-            'Creates a join request with JoinRequestStatus `PENDING`. Body is only `{ message }`. To change status later, use accept/decline endpoints (host only).',
+            'Login required. Creates a join request with JoinRequestStatus `PENDING`. Body is only `{ message }`. To change status later, use accept/decline endpoints (host only).',
           security: [{ bearerAuth: [] }],
           parameters: [
             { name: 'gameId', in: 'path', required: true, schema: { type: 'string' } },
@@ -646,29 +666,76 @@ Values are **uppercase strings**. Clients send them only where documented below;
       '/api/location/search': {
         get: {
           tags: ['Location'],
-          summary: 'Search UK locations by address or postcode',
+          summary: 'Search UK and Ireland locations by address or postcode',
           description:
-            'Searches the entire United Kingdom only (England, Scotland, Wales, and Northern Ireland). The `q` value may be a postcode such as `SW1A 1AA`, a partial postcode, a street address, town, city, or place name.',
-          security: [{ bearerAuth: [] }],
+            'Public endpoint; no login required. Searches the United Kingdom and Republic of Ireland. The `q` value may be a postcode, Eircode, street address, town, city, place name, or golf course name.',
           parameters: [
             {
               name: 'q',
               in: 'query',
               required: true,
-              description: 'UK address, place name, or postcode',
+              description: 'UK/Ireland address, place name, postcode, Eircode, or course name',
               schema: { type: 'string', example: 'SW1A 1AA' },
             },
             { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
             { name: 'limit', in: 'query', schema: { type: 'integer', default: 10 } },
           ],
-          responses: { 200: { description: 'Paginated UK location suggestions' } },
+          responses: { 200: { description: 'Paginated UK and Ireland location suggestions' } },
+        },
+      },
+      '/api/courses': {
+        get: {
+          tags: ['Courses'],
+          summary: 'Get or search all golf course names',
+          description:
+            'Public endpoint; no login required. Returns the stored 2,861-course catalogue in alphabetical order; IDs are assigned in that same order. Use `search` for case-insensitive autocomplete. After selection, call `/api/courses/{courseId}/locations`.',
+          parameters: [
+            {
+              name: 'search',
+              in: 'query',
+              description: 'Optional partial course name',
+              schema: { type: 'string', example: 'Sunningdale' },
+            },
+          ],
+          responses: {
+            200: {
+              description: 'All matching golf course names (no pagination)',
+            },
+          },
+        },
+      },
+      '/api/courses/{courseId}/locations': {
+        get: {
+          tags: ['Courses'],
+          summary: 'Get location suggestions for a selected golf course',
+          description:
+            'Public endpoint; no login required. Uses the stored course name to find matching Nominatim location suggestions in the UK and Republic of Ireland. The response includes the selected course and paginated suggestions.',
+          parameters: [
+            {
+              name: 'courseId',
+              in: 'path',
+              required: true,
+              schema: { type: 'integer' },
+              example: 1487,
+            },
+            { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+            {
+              name: 'limit',
+              in: 'query',
+              schema: { type: 'integer', default: 10, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: { description: 'Selected course and matching location suggestions' },
+            404: { description: 'Golf course not found' },
+          },
         },
       },
       '/api/location/reverse': {
         get: {
           tags: ['Location'],
           summary: 'Reverse geocode coordinates',
-          security: [{ bearerAuth: [] }],
+          description: 'Public endpoint; no login required.',
           parameters: [
             { name: 'lat', in: 'query', schema: { type: 'number' }, description: 'Alias for latitude' },
             { name: 'lon', in: 'query', schema: { type: 'number' }, description: 'Alias for longitude' },

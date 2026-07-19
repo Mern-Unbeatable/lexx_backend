@@ -12,6 +12,9 @@ const getTransporter = () => {
       host: process.env.SMTP_HOST,
       port,
       secure: process.env.SMTP_SECURE === 'true' || port === 465,
+      pool: true,
+      maxConnections: 2,
+      maxMessages: 100,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
@@ -59,4 +62,29 @@ const sendOtpEmail = async (email, code, type) => {
   });
 };
 
-module.exports = { sendOtpEmail };
+const queueOtpEmail = (email, code, type) => {
+  const retryDelays = [0, 2000, 5000];
+
+  const attemptDelivery = async (attempt = 0) => {
+    try {
+      await sendOtpEmail(email, code, type);
+    } catch (error) {
+      const nextDelay = retryDelays[attempt + 1];
+
+      if (nextDelay !== undefined) {
+        console.error(
+          `OTP email attempt ${attempt + 1} failed for ${email}; retrying in ${nextDelay}ms:`,
+          error.message
+        );
+        setTimeout(() => attemptDelivery(attempt + 1), nextDelay);
+        return;
+      }
+
+      console.error(`OTP email delivery failed for ${email} after all retries:`, error);
+    }
+  };
+
+  setImmediate(() => attemptDelivery());
+};
+
+module.exports = { sendOtpEmail, queueOtpEmail };

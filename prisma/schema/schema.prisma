@@ -104,6 +104,16 @@ model Game {
   @@map("games")
 }
 
+model GolfCourse {
+  id        Int      @id
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@map("golf_courses")
+}
+
 model JoinRequest {
   id        String            @id @default(uuid())
   gameId    String

@@ -2,6 +2,7 @@ const AppError = require('../utils/appError');
 
 const NOMINATIM_BASE = process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org';
 const NOMINATIM_MAX_LIMIT = 40;
+const SUPPORTED_COUNTRY_CODES = 'gb,ie';
 const NOMINATIM_HEADERS = {
   Accept: 'application/json',
   'User-Agent':
@@ -83,12 +84,36 @@ const searchLocations = async (query, limit = 6) => {
     q,
     format: 'json',
     addressdetails: '1',
-    countrycodes: 'gb',
+    countrycodes: SUPPORTED_COUNTRY_CODES,
     limit: String(safeLimit),
   });
 
   const results = await nominatimFetch(`${NOMINATIM_BASE}/search?${params}`);
   return results.map(mapSearchResult);
+};
+
+const searchCourseLocations = async (courseName, limit = 10) => {
+  const name = String(courseName || '').trim();
+  const baseName = name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const queries = [`${name} Golf Course`];
+
+  if (baseName && baseName !== name) {
+    queries.push(`${baseName} Golf Course`);
+  }
+
+  const uniqueResults = new Map();
+
+  for (const query of queries) {
+    const results = await searchLocations(query, limit);
+
+    for (const result of results) {
+      uniqueResults.set(String(result.placeId), result);
+    }
+
+    if (uniqueResults.size >= limit) break;
+  }
+
+  return [...uniqueResults.values()].slice(0, limit);
 };
 
 const reverseGeocode = async (latitude, longitude) => {
@@ -117,5 +142,6 @@ const reverseGeocode = async (latitude, longitude) => {
 
 module.exports = {
   searchLocations,
+  searchCourseLocations,
   reverseGeocode,
 };

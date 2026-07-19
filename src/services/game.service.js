@@ -64,7 +64,7 @@ const findGames = async (userId, filters) => {
 
   const games = await prisma.game.findMany({
     where: {
-      hostId: { not: userId },
+      ...(userId ? { hostId: { not: userId } } : {}),
       status: { in: ['OPEN', 'FULL'] },
     },
     include: {

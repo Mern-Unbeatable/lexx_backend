@@ -13,7 +13,7 @@ const createGame = async (req, res) => {
 
 const findGames = async (req, res) => {
   const { page, limit, ...filters } = req.query;
-  const games = await gameService.findGames(req.user.id, filters);
+  const games = await gameService.findGames(req.user?.id, filters);
   const { data, pagination } = paginateItems(games, page, limit);
 
   res.status(200).json({
@@ -24,7 +24,7 @@ const findGames = async (req, res) => {
 };
 
 const getGameById = async (req, res) => {
-  const game = await gameService.getGameById(req.params.id, req.user.id);
+  const game = await gameService.getGameById(req.params.id, req.user?.id);
 
   res.status(200).json({
     success: true,
