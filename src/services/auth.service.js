@@ -114,12 +114,12 @@ const login = async (email, password) => {
   const user = await prisma.user.findUnique({ where: { email } });
 
   if (!user) {
-    throw new AppError('Invalid email or password', 401);
+    throw new AppError('Email not found', 404);
   }
 
   const isPasswordValid = await bcrypt.compare(password, user.password);
   if (!isPasswordValid) {
-    throw new AppError('Invalid email or password', 401);
+    throw new AppError('Incorrect password', 401);
   }
 
   if (!user.isEmailVerified) {

@@ -352,7 +352,11 @@ Values are **uppercase strings**. Clients send them only where documented below;
               'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } },
             },
           },
-          responses: { 200: { description: 'Login successful' } },
+          responses: {
+            200: { description: 'Login successful' },
+            401: { description: 'Incorrect password' },
+            404: { description: 'Email not found' },
+          },
         },
       },
       '/api/auth/forgot-password': {

@@ -125,6 +125,7 @@
           "request": {
             "auth": { "type": "noauth" },
             "method": "POST",
+            "description": "Returns `404 Email not found` when the email is not registered, or `401 Incorrect password` when the password does not match.",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
