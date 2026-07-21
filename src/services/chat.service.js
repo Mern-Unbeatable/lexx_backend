@@ -61,6 +61,134 @@ const getUserConversations = async (userId) => {
   });
 };
 
+const formatConversation = (conv, userId) => {
+  const otherUser =
+    conv.hostId === userId
+      ? { id: conv.participant.id, name: formatUserName(conv.participant) }
+      : { id: conv.host.id, name: formatUserName(conv.host) };
+
+  const lastMessage = conv.messages?.[0];
+
+  return {
+    id: conv.id,
+    game: conv.game,
+    otherUser,
+    lastMessage: lastMessage
+      ? {
+          content: lastMessage.isDeleted ? null : lastMessage.content,
+          createdAt: lastMessage.createdAt,
+          isDeleted: lastMessage.isDeleted,
+          isMine: lastMessage.senderId === userId,
+        }
+      : null,
+  };
+};
+
+const conversationInclude = {
+  game: {
+    select: {
+      id: true,
+      courseName: true,
+      date: true,
+      time: true,
+    },
+  },
+  host: {
+    select: { id: true, firstName: true, lastName: true },
+  },
+  participant: {
+    select: { id: true, firstName: true, lastName: true },
+  },
+  messages: {
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: {
+      id: true,
+      content: true,
+      isDeleted: true,
+      createdAt: true,
+      senderId: true,
+    },
+  },
+};
+
+const findOrEnsureConversation = async (userId, gameId, otherUserId) => {
+  const asParticipant = await prisma.conversation.findUnique({
+    where: {
+      gameId_participantId: {
+        gameId,
+        participantId: userId,
+      },
+    },
+    include: conversationInclude,
+  });
+
+  if (asParticipant) {
+    return formatConversation(asParticipant, userId);
+  }
+
+  if (otherUserId) {
+    const asHost = await prisma.conversation.findFirst({
+      where: {
+        gameId,
+        hostId: userId,
+        participantId: otherUserId,
+      },
+      include: conversationInclude,
+    });
+
+    if (asHost) {
+      return formatConversation(asHost, userId);
+    }
+  }
+
+  let acceptedRequest = await prisma.joinRequest.findFirst({
+    where: {
+      gameId,
+      userId,
+      status: 'ACCEPTED',
+    },
+    include: { game: { select: { hostId: true } } },
+  });
+
+  if (!acceptedRequest && otherUserId) {
+    acceptedRequest = await prisma.joinRequest.findFirst({
+      where: {
+        gameId,
+        userId: otherUserId,
+        status: 'ACCEPTED',
+        game: { hostId: userId },
+      },
+      include: { game: { select: { hostId: true } } },
+    });
+  }
+
+  if (!acceptedRequest) {
+    throw new AppError(
+      'Chat is available after the host accepts the join request.',
+      404,
+    );
+  }
+
+  const conversation = await prisma.conversation.upsert({
+    where: {
+      gameId_participantId: {
+        gameId,
+        participantId: acceptedRequest.userId,
+      },
+    },
+    create: {
+      gameId,
+      hostId: acceptedRequest.game.hostId,
+      participantId: acceptedRequest.userId,
+    },
+    update: {},
+    include: conversationInclude,
+  });
+
+  return formatConversation(conversation, userId);
+};
+
 const verifyConversationAccess = async (conversationId, userId) => {
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
@@ -233,6 +361,7 @@ const formatMessage = (message, currentUserId) => {
 
 module.exports = {
   getUserConversations,
+  findOrEnsureConversation,
   getMessages,
   sendMessage,
   editMessage,

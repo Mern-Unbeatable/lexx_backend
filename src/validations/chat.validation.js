@@ -11,6 +11,13 @@ const getConversationsSchema = z.object({
   query: paginationQuerySchema,
 });
 
+const lookupConversationSchema = z.object({
+  query: z.object({
+    gameId: uuidSchema,
+    otherUserId: uuidSchema,
+  }),
+});
+
 const getMessagesSchema = z.object({
   params: z.object({
     conversationId: uuidSchema,
@@ -54,6 +61,7 @@ const markAsSeenSchema = z.object({
 module.exports = {
   conversationIdParamSchema,
   getConversationsSchema,
+  lookupConversationSchema,
   getMessagesSchema,
   messageIdParamSchema,
   sendMessageSchema,

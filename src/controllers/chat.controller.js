@@ -13,6 +13,20 @@ const getConversations = async (req, res) => {
   });
 };
 
+const lookupConversation = async (req, res) => {
+  const { gameId, otherUserId } = req.query;
+  const conversation = await chatService.findOrEnsureConversation(
+    req.user.id,
+    gameId,
+    otherUserId,
+  );
+
+  res.status(200).json({
+    success: true,
+    data: conversation,
+  });
+};
+
 const getMessages = async (req, res) => {
   const { page, limit } = req.query;
   const messages = await chatService.getMessages(req.params.conversationId, req.user.id);
@@ -75,6 +89,7 @@ const markAsSeen = async (req, res) => {
 
 module.exports = {
   getConversations,
+  lookupConversation,
   getMessages,
   sendMessage,
   editMessage,

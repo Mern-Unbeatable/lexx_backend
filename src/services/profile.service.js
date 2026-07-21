@@ -41,6 +41,7 @@ const getProfile = async (userId) => {
       : null;
 
   return {
+    id: user.id,
     currentHandicap: user.handicap,
     roundsPlayed,
     roundsHosted,

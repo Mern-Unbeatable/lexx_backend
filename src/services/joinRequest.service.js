@@ -227,6 +227,9 @@ const getHostingGames = async (hostId) => {
         },
         orderBy: { createdAt: 'desc' },
       },
+      conversations: {
+        select: { id: true, participantId: true },
+      },
     },
     orderBy: [{ date: 'asc' }, { time: 'asc' }],
   });
@@ -235,6 +238,13 @@ const getHostingGames = async (hostId) => {
   const past = [];
 
   for (const game of games) {
+    const conversationByParticipant = new Map(
+      game.conversations.map((conversation) => [
+        conversation.participantId,
+        conversation.id,
+      ]),
+    );
+
     const formatted = {
       id: game.id,
       courseName: game.courseName,
@@ -244,7 +254,9 @@ const getHostingGames = async (hostId) => {
       spotsAvailable: game.spotsAvailable,
       costPerRound: parseFloat(game.costPerRound),
       status: game.status,
-      joinRequests: game.joinRequests.map(formatJoinRequest),
+      joinRequests: game.joinRequests.map((request) =>
+        formatJoinRequest(request, conversationByParticipant),
+      ),
       pendingCount: game.joinRequests.filter((r) => r.status === 'PENDING').length,
     };
 
@@ -411,6 +423,11 @@ const getJoinedGames = async (userId) => {
               reviewsReceived: { select: { rating: true } },
             },
           },
+          conversations: {
+            where: { participantId: userId },
+            select: { id: true },
+            take: 1,
+          },
         },
       },
     },
@@ -448,6 +465,10 @@ const getJoinedGames = async (userId) => {
         reviewCount: ratings.length,
       },
       canChat: request.status === 'ACCEPTED',
+      conversationId:
+        request.status === 'ACCEPTED'
+          ? request.game.conversations?.[0]?.id ?? null
+          : null,
     };
 
     if (isGamePast(request.game.date, request.game.time)) {
@@ -545,7 +566,7 @@ const getMyGamesCounts = async (userId) => {
   };
 };
 
-const formatJoinRequest = (request) => {
+const formatJoinRequest = (request, conversationByParticipant = new Map()) => {
   const ratings = request.user?.reviewsReceived || [];
   const avgRating =
     ratings.length > 0
@@ -557,6 +578,10 @@ const formatJoinRequest = (request) => {
     status: request.status,
     message: request.message,
     createdAt: request.createdAt,
+    conversationId:
+      request.status === 'ACCEPTED'
+        ? conversationByParticipant.get(request.userId) ?? null
+        : null,
     user: request.user
       ? {
           id: request.user.id,

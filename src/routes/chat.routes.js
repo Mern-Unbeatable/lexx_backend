@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const chatController = require('../controllers/chat.controller');
 const {
   getConversationsSchema,
+  lookupConversationSchema,
   getMessagesSchema,
   messageIdParamSchema,
   sendMessageSchema,
@@ -20,6 +21,11 @@ router.get(
   '/conversations',
   validate(getConversationsSchema),
   asyncHandler(chatController.getConversations)
+);
+router.get(
+  '/conversations/lookup',
+  validate(lookupConversationSchema),
+  asyncHandler(chatController.lookupConversation)
 );
 router.get(
   '/conversations/:conversationId/messages',
