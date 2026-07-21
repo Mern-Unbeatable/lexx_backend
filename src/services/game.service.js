@@ -211,7 +211,7 @@ const findGames = async (userId, filters = {}) => {
     const data = sortedResults.slice(skip, skip + safeLimit);
 
     return {
-      data,
+      data: await attachViewerContext(data, userId),
       pagination: buildPagination(sortedResults.length, safePage, safeLimit),
     };
   }
@@ -227,11 +227,13 @@ const findGames = async (userId, filters = {}) => {
     prisma.game.count({ where }),
   ]);
 
+  const formattedGames = games.map((game) => ({
+    ...formatGame(game),
+    distanceKm: null,
+  }));
+
   return {
-    data: games.map((game) => ({
-      ...formatGame(game),
-      distanceKm: null,
-    })),
+    data: await attachViewerContext(formattedGames, userId),
     pagination: buildPagination(totalItems, safePage, safeLimit),
   };
 };
@@ -260,7 +262,7 @@ const getSortOrder = (sort) => {
   }
 };
 
-const formatGame = (game) => {
+const formatGame = (game, { viewerJoinStatus = null } = {}) => {
   const acceptedCount = game.joinRequests?.length || 0;
   const spotsLeft = game.spotsAvailable - acceptedCount;
   const ratings = game.host?.reviewsReceived || [];
@@ -287,6 +289,7 @@ const formatGame = (game) => {
     notes: game.notes,
     status: game.status,
     createdAt: game.createdAt,
+    viewerJoinStatus,
     host: game.host
       ? {
           id: game.host.id,
@@ -298,6 +301,43 @@ const formatGame = (game) => {
         }
       : undefined,
   };
+};
+
+const getViewerJoinStatuses = async (userId, gameIds) => {
+  if (!userId || gameIds.length === 0) {
+    return {};
+  }
+
+  const requests = await prisma.joinRequest.findMany({
+    where: {
+      userId,
+      gameId: { in: gameIds },
+    },
+    select: { gameId: true, status: true },
+  });
+
+  return Object.fromEntries(
+    requests.map((request) => [request.gameId, request.status]),
+  );
+};
+
+const attachViewerContext = async (formattedGames, userId) => {
+  if (!userId || formattedGames.length === 0) {
+    return formattedGames.map((game) => ({
+      ...game,
+      viewerJoinStatus: game.viewerJoinStatus ?? null,
+    }));
+  }
+
+  const joinStatuses = await getViewerJoinStatuses(
+    userId,
+    formattedGames.map((game) => game.id),
+  );
+
+  return formattedGames.map((game) => ({
+    ...game,
+    viewerJoinStatus: joinStatuses[game.id] ?? null,
+  }));
 };
 
 module.exports = {
