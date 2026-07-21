@@ -262,8 +262,11 @@ const getHostingGames = async (hostId) => {
 
 const formatPastHostedGame = (game) => {
   const acceptedRequests = game.joinRequests.filter((r) => r.status === 'ACCEPTED');
-  const reviewedIds = game.reviews.map((r) => r.revieweeId);
-  const needsReview = acceptedRequests.some((r) => !reviewedIds.includes(r.userId));
+  const hostReviews = game.reviews.filter((review) => review.reviewerId === game.hostId);
+  const reviewedParticipantIds = new Set(hostReviews.map((review) => review.revieweeId));
+  const needsReview = acceptedRequests.some(
+    (request) => !reviewedParticipantIds.has(request.userId),
+  );
 
   return {
     id: game.id,
@@ -276,7 +279,9 @@ const formatPastHostedGame = (game) => {
     status: 'COMPLETED',
     needsReview,
     participants: acceptedRequests.map((request) => {
-      const existingReview = game.reviews.find((review) => review.revieweeId === request.userId);
+      const existingReview = hostReviews.find(
+        (review) => review.revieweeId === request.userId,
+      );
 
       return {
         id: request.user.id,
@@ -309,7 +314,7 @@ const getPastHostedGames = async (userId) => {
         },
       },
       reviews: {
-        select: { revieweeId: true, rating: true },
+        select: { reviewerId: true, revieweeId: true, rating: true },
       },
     },
     orderBy: [{ date: 'desc' }, { time: 'desc' }],
@@ -337,6 +342,9 @@ const getPastJoinedGames = async (userId) => {
               reviewsReceived: { select: { rating: true } },
             },
           },
+          reviews: {
+            select: { reviewerId: true, revieweeId: true, rating: true },
+          },
         },
       },
     },
@@ -354,11 +362,18 @@ const getPastJoinedGames = async (userId) => {
       ratings.length > 0
         ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
         : null;
+    const existingReview = request.game.reviews.find(
+      (review) =>
+        review.reviewerId === userId && review.revieweeId === request.game.host.id,
+    );
 
     return {
       id: request.id,
       status: request.status,
       message: request.message,
+      needsReview: !existingReview,
+      hostReviewed: !!existingReview,
+      givenRating: existingReview ? existingReview.rating : null,
       game: {
         id: request.game.id,
         courseName: request.game.courseName,
@@ -458,12 +473,21 @@ const getMyGamesCounts = async (userId) => {
       where: { hostId: userId },
       include: {
         joinRequests: { where: { status: 'ACCEPTED' }, select: { userId: true } },
-        reviews: { select: { revieweeId: true } },
+        reviews: { select: { reviewerId: true, revieweeId: true } },
       },
     }),
     prisma.joinRequest.findMany({
-      where: { userId },
-      include: { game: { select: { date: true, time: true } } },
+      where: { userId, status: 'ACCEPTED' },
+      include: {
+        game: {
+          select: {
+            hostId: true,
+            date: true,
+            time: true,
+            reviews: { select: { reviewerId: true, revieweeId: true } },
+          },
+        },
+      },
     }),
   ]);
 
@@ -473,22 +497,38 @@ const getMyGamesCounts = async (userId) => {
   ).length;
 
   const pastHostedGames = hostingGames.filter((g) => isGamePast(g.date, g.time));
-  const pastJoinedCount = joinedRequests.filter(
-    (r) => r.status === 'ACCEPTED' && isGamePast(r.game.date, r.game.time)
-  ).length;
+  const pastJoinedRequests = joinedRequests.filter(
+    (r) => isGamePast(r.game.date, r.game.time)
+  );
 
   let pastHostedToReview = 0;
   for (const game of pastHostedGames) {
     const acceptedCount = game.joinRequests.length;
     if (acceptedCount === 0) continue;
 
-    const reviewedIds = new Set(game.reviews.map((review) => review.revieweeId));
+    const reviewedParticipantIds = new Set(
+      game.reviews
+        .filter((review) => review.reviewerId === game.hostId)
+        .map((review) => review.revieweeId),
+    );
     const hasPendingReview = game.joinRequests.some(
-      (request) => !reviewedIds.has(request.userId)
+      (request) => !reviewedParticipantIds.has(request.userId),
     );
 
     if (hasPendingReview) {
       pastHostedToReview++;
+    }
+  }
+
+  let pastJoinedToReview = 0;
+  for (const request of pastJoinedRequests) {
+    const hasReviewedHost = request.game.reviews.some(
+      (review) =>
+        review.reviewerId === userId && review.revieweeId === request.game.hostId,
+    );
+
+    if (!hasReviewedHost) {
+      pastJoinedToReview++;
     }
   }
 
@@ -497,9 +537,10 @@ const getMyGamesCounts = async (userId) => {
     joined: joinedUpcoming,
     past: {
       hosted: pastHostedGames.length,
-      joined: pastJoinedCount,
+      joined: pastJoinedRequests.length,
       hostedToReview: pastHostedToReview,
-      total: pastHostedGames.length + pastJoinedCount,
+      joinedToReview: pastJoinedToReview,
+      total: pastHostedGames.length + pastJoinedRequests.length,
     },
   };
 };
