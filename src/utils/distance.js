@@ -16,4 +16,16 @@ const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
   return earthRadiusKm * c;
 };
 
-module.exports = { calculateDistanceKm };
+const getBoundingBox = (latitude, longitude, radiusKm) => {
+  const latDelta = radiusKm / 111.32;
+  const lonDelta = radiusKm / (111.32 * Math.cos(toRadians(latitude)));
+
+  return {
+    minLat: latitude - latDelta,
+    maxLat: latitude + latDelta,
+    minLon: longitude - lonDelta,
+    maxLon: longitude + lonDelta,
+  };
+};
+
+module.exports = { calculateDistanceKm, getBoundingBox };

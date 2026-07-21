@@ -1,8 +1,25 @@
 const prisma = require('../config/database');
 const AppError = require('../utils/appError');
-const { calculateDistanceKm } = require('../utils/distance');
-const { isGamePast } = require('../utils/gameDate');
+const { calculateDistanceKm, getBoundingBox } = require('../utils/distance');
+const { getPaginationParams, buildPagination } = require('../utils/pagination');
 const { formatUserName } = require('../utils/name');
+
+const GAME_INCLUDE = {
+  host: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      age: true,
+      handicap: true,
+      reviewsReceived: { select: { rating: true } },
+    },
+  },
+  joinRequests: {
+    where: { status: 'ACCEPTED' },
+    select: { id: true },
+  },
+};
 
 const createGame = async (hostId, data) => {
   const {
@@ -54,93 +71,157 @@ const createGame = async (hostId, data) => {
   return formatGame(game);
 };
 
-const findGames = async (userId, filters) => {
+const buildUpcomingWhere = () => {
+  const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  return {
+    OR: [
+      { date: { gt: startOfToday } },
+      {
+        date: startOfToday,
+        time: { gte: currentTime },
+      },
+    ],
+  };
+};
+
+const buildFindGamesWhere = (userId, { latitude, longitude, radiusKm } = {}) => {
+  const conditions = [
+    { status: { in: ['OPEN', 'FULL'] } },
+    buildUpcomingWhere(),
+  ];
+
+  if (userId) {
+    conditions.push({ hostId: { not: userId } });
+  }
+
+  const lat = parseFloat(latitude);
+  const lon = parseFloat(longitude);
+
+  if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+    const radius =
+      parseFloat(radiusKm) ||
+      parseFloat(process.env.DEFAULT_SEARCH_RADIUS_KM) ||
+      50;
+    const box = getBoundingBox(lat, lon, radius);
+
+    conditions.push({
+      latitude: { gte: box.minLat, lte: box.maxLat },
+      longitude: { gte: box.minLon, lte: box.maxLon },
+    });
+  }
+
+  return { AND: conditions };
+};
+
+const sortGameResults = (results, sort, hasLocation) => {
+  const sorted = [...results];
+
+  if (sort === 'lowest_cost') {
+    sorted.sort((a, b) => a.costPerRound - b.costPerRound);
+    return sorted;
+  }
+
+  if (sort === 'highest_cost') {
+    sorted.sort((a, b) => b.costPerRound - a.costPerRound);
+    return sorted;
+  }
+
+  if (sort === 'latest_first') {
+    sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return sorted;
+  }
+
+  if (hasLocation) {
+    sorted.sort((a, b) => a.distanceKm - b.distanceKm);
+  }
+
+  return sorted;
+};
+
+const findGames = async (userId, filters = {}) => {
   const {
+    page,
+    limit,
     latitude,
     longitude,
     radiusKm,
     sort = 'latest_first',
   } = filters;
 
-  const games = await prisma.game.findMany({
-    where: {
-      ...(userId ? { hostId: { not: userId } } : {}),
-      status: { in: ['OPEN', 'FULL'] },
-    },
-    include: {
-      host: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          age: true,
-          handicap: true,
-          reviewsReceived: { select: { rating: true } },
-        },
-      },
-      joinRequests: {
-        where: { status: 'ACCEPTED' },
-        select: { id: true },
-      },
-    },
-    orderBy: getSortOrder(sort),
+  const { page: safePage, limit: safeLimit, skip } = getPaginationParams({
+    page,
+    limit,
   });
 
-  const upcomingGames = games.filter((game) => !isGamePast(game.date, game.time));
+  const lat = parseFloat(latitude);
+  const lon = parseFloat(longitude);
+  const hasLocation = !Number.isNaN(lat) && !Number.isNaN(lon);
+  const where = buildFindGamesWhere(userId, { latitude, longitude, radiusKm });
 
-  let results = upcomingGames.map((game) => {
-    const distance =
-      latitude && longitude
-        ? calculateDistanceKm(
-            parseFloat(latitude),
-            parseFloat(longitude),
-            game.latitude,
-            game.longitude
-          )
-        : null;
+  if (hasLocation) {
+    const radius =
+      parseFloat(radiusKm) ||
+      parseFloat(process.env.DEFAULT_SEARCH_RADIUS_KM) ||
+      50;
+
+    const games = await prisma.game.findMany({
+      where,
+      include: GAME_INCLUDE,
+    });
+
+    const results = games
+      .map((game) => {
+        const distanceKm = calculateDistanceKm(
+          lat,
+          lon,
+          game.latitude,
+          game.longitude,
+        );
+
+        return {
+          ...formatGame(game),
+          distanceKm: Math.round(distanceKm * 10) / 10,
+        };
+      })
+      .filter((game) => game.distanceKm <= radius);
+
+    const sortedResults = sortGameResults(results, sort, true);
+    const data = sortedResults.slice(skip, skip + safeLimit);
 
     return {
-      ...formatGame(game),
-      distanceKm: distance !== null ? Math.round(distance * 10) / 10 : null,
+      data,
+      pagination: buildPagination(sortedResults.length, safePage, safeLimit),
     };
-  });
-
-  if (latitude && longitude) {
-    const radius = parseFloat(radiusKm) || parseFloat(process.env.DEFAULT_SEARCH_RADIUS_KM) || 50;
-    results = results.filter((g) => g.distanceKm !== null && g.distanceKm <= radius);
-    results.sort((a, b) => a.distanceKm - b.distanceKm);
   }
 
-  if (sort === 'lowest_cost') {
-    results.sort((a, b) => parseFloat(a.costPerRound) - parseFloat(b.costPerRound));
-  } else if (sort === 'highest_cost') {
-    results.sort((a, b) => parseFloat(b.costPerRound) - parseFloat(a.costPerRound));
-  } else if (sort === 'latest_first') {
-    results.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }
+  const [games, totalItems] = await Promise.all([
+    prisma.game.findMany({
+      where,
+      include: GAME_INCLUDE,
+      orderBy: getSortOrder(sort),
+      skip,
+      take: safeLimit,
+    }),
+    prisma.game.count({ where }),
+  ]);
 
-  return results;
+  return {
+    data: games.map((game) => ({
+      ...formatGame(game),
+      distanceKm: null,
+    })),
+    pagination: buildPagination(totalItems, safePage, safeLimit),
+  };
 };
 
 const getGameById = async (gameId, userId) => {
   const game = await prisma.game.findUnique({
     where: { id: gameId },
-    include: {
-      host: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          age: true,
-          handicap: true,
-          reviewsReceived: { select: { rating: true } },
-        },
-      },
-      joinRequests: {
-        where: { status: 'ACCEPTED' },
-        select: { id: true },
-      },
-    },
+    include: GAME_INCLUDE,
   });
 
   if (!game) {
