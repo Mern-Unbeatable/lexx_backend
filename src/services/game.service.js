@@ -1,6 +1,7 @@
 const prisma = require('../config/database');
 const AppError = require('../utils/appError');
 const { calculateDistanceKm, getBoundingBox } = require('../utils/distance');
+const { getCalendarDateRange, parseCalendarDate } = require('../utils/calendarDate');
 const { getPaginationParams, buildPagination } = require('../utils/pagination');
 const { formatUserName } = require('../utils/name');
 
@@ -45,7 +46,7 @@ const createGame = async (hostId, data) => {
       locationName,
       latitude: parseFloat(latitude),
       longitude: parseFloat(longitude),
-      date: new Date(date),
+      date: parseCalendarDate(date),
       time,
       spotsAvailable: parseInt(spotsAvailable, 10),
       ageMin: parseInt(ageMin, 10),
@@ -88,7 +89,7 @@ const buildUpcomingWhere = () => {
   };
 };
 
-const buildFindGamesWhere = (userId, { latitude, longitude, radiusKm } = {}) => {
+const buildFindGamesWhere = (userId, { latitude, longitude, radiusKm, date } = {}) => {
   const conditions = [
     { status: { in: ['OPEN', 'FULL'] } },
     buildUpcomingWhere(),
@@ -96,6 +97,11 @@ const buildFindGamesWhere = (userId, { latitude, longitude, radiusKm } = {}) => 
 
   if (userId) {
     conditions.push({ hostId: { not: userId } });
+  }
+
+  const dateRange = getCalendarDateRange(date);
+  if (dateRange) {
+    conditions.push({ date: dateRange });
   }
 
   const lat = parseFloat(latitude);
@@ -149,6 +155,7 @@ const findGames = async (userId, filters = {}) => {
     latitude,
     longitude,
     radiusKm,
+    date,
     sort = 'latest_first',
   } = filters;
 
@@ -160,7 +167,15 @@ const findGames = async (userId, filters = {}) => {
   const lat = parseFloat(latitude);
   const lon = parseFloat(longitude);
   const hasLocation = !Number.isNaN(lat) && !Number.isNaN(lon);
-  const where = buildFindGamesWhere(userId, { latitude, longitude, radiusKm });
+  const where = buildFindGamesWhere(userId, {
+    latitude,
+    longitude,
+    radiusKm,
+    date,
+  });
+  const orderBy = date
+    ? [{ date: 'asc' }, { time: 'asc' }]
+    : getSortOrder(sort);
 
   if (hasLocation) {
     const radius =
@@ -190,6 +205,9 @@ const findGames = async (userId, filters = {}) => {
       .filter((game) => game.distanceKm <= radius);
 
     const sortedResults = sortGameResults(results, sort, true);
+    if (date) {
+      sortedResults.sort((a, b) => a.time.localeCompare(b.time));
+    }
     const data = sortedResults.slice(skip, skip + safeLimit);
 
     return {
@@ -202,7 +220,7 @@ const findGames = async (userId, filters = {}) => {
     prisma.game.findMany({
       where,
       include: GAME_INCLUDE,
-      orderBy: getSortOrder(sort),
+      orderBy,
       skip,
       take: safeLimit,
     }),
@@ -257,7 +275,7 @@ const formatGame = (game) => {
     locationName: game.locationName,
     latitude: game.latitude,
     longitude: game.longitude,
-    date: game.date,
+    date: game.date instanceof Date ? game.date.toISOString().slice(0, 10) : game.date,
     time: game.time,
     spotsAvailable: game.spotsAvailable,
     spotsLeft: Math.max(0, spotsLeft),
