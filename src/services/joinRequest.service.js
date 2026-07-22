@@ -2,8 +2,9 @@ const prisma = require('../config/database');
 const AppError = require('../utils/appError');
 const { isGamePast } = require('../utils/gameDate');
 const { formatUserName } = require('../utils/name');
+const notificationService = require('./notification.service');
 
-const createJoinRequest = async (userId, gameId, message) => {
+const createJoinRequest = async (userId, gameId, message, io = null) => {
   const game = await prisma.game.findUnique({
     where: { id: gameId },
     include: {
@@ -78,15 +79,31 @@ const createJoinRequest = async (userId, gameId, message) => {
     },
   });
 
-  return formatJoinRequest(joinRequest);
+  const formatted = formatJoinRequest(joinRequest);
+
+  try {
+    await notificationService.notifyJoinRequestReceived(io, {
+      hostId: game.hostId,
+      joinRequest: formatted,
+      game,
+      requester: formatted.user,
+    });
+  } catch (error) {
+    console.error('Failed to create join request notification:', error);
+  }
+
+  return formatted;
 };
 
-const acceptJoinRequest = async (hostId, requestId) => {
+const acceptJoinRequest = async (hostId, requestId, io = null) => {
   const joinRequest = await prisma.joinRequest.findUnique({
     where: { id: requestId },
     include: {
       game: {
         include: {
+          host: {
+            select: { id: true, firstName: true, lastName: true },
+          },
           joinRequests: { where: { status: 'ACCEPTED' } },
         },
       },
@@ -155,13 +172,34 @@ const acceptJoinRequest = async (hostId, requestId) => {
     return request;
   });
 
-  return formatJoinRequest(updated);
+  const formatted = formatJoinRequest(updated);
+
+  try {
+    await notificationService.notifyJoinRequestAccepted(io, {
+      userId: joinRequest.userId,
+      joinRequest: formatted,
+      game: joinRequest.game,
+      hostName: formatUserName(joinRequest.game.host),
+    });
+  } catch (error) {
+    console.error('Failed to create acceptance notification:', error);
+  }
+
+  return formatted;
 };
 
-const declineJoinRequest = async (hostId, requestId) => {
+const declineJoinRequest = async (hostId, requestId, io = null) => {
   const joinRequest = await prisma.joinRequest.findUnique({
     where: { id: requestId },
-    include: { game: true },
+    include: {
+      game: {
+        include: {
+          host: {
+            select: { id: true, firstName: true, lastName: true },
+          },
+        },
+      },
+    },
   });
 
   if (!joinRequest) {
@@ -192,7 +230,20 @@ const declineJoinRequest = async (hostId, requestId) => {
     },
   });
 
-  return formatJoinRequest(updated);
+  const formatted = formatJoinRequest(updated);
+
+  try {
+    await notificationService.notifyJoinRequestDeclined(io, {
+      userId: joinRequest.userId,
+      joinRequest: formatted,
+      game: joinRequest.game,
+      hostName: formatUserName(joinRequest.game.host),
+    });
+  } catch (error) {
+    console.error('Failed to create decline notification:', error);
+  }
+
+  return formatted;
 };
 
 const markGamesCompleted = async (gameIds) => {

@@ -40,11 +40,17 @@ const getMessages = async (req, res) => {
 };
 
 const sendMessage = async (req, res) => {
+  const io = req.app.get('io');
   const message = await chatService.sendMessage(
     req.params.conversationId,
     req.user.id,
-    req.body.content
+    req.body.content,
+    io,
   );
+
+  if (io) {
+    io.to(`conversation:${req.params.conversationId}`).emit('new_message', message);
+  }
 
   res.status(201).json({
     success: true,

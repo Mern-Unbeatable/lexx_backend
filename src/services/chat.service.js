@@ -1,6 +1,7 @@
 const prisma = require('../config/database');
 const AppError = require('../utils/appError');
 const { formatUserName } = require('../utils/name');
+const notificationService = require('./notification.service');
 
 const getUserConversations = async (userId) => {
   const conversations = await prisma.conversation.findMany({
@@ -49,6 +50,7 @@ const getUserConversations = async (userId) => {
       id: conv.id,
       game: conv.game,
       otherUser,
+      viewerTab: conv.hostId === userId ? 'hosting' : 'joined',
       lastMessage: lastMessage
         ? {
             content: lastMessage.isDeleted ? null : lastMessage.content,
@@ -73,6 +75,7 @@ const formatConversation = (conv, userId) => {
     id: conv.id,
     game: conv.game,
     otherUser,
+    viewerTab: conv.hostId === userId ? 'hosting' : 'joined',
     lastMessage: lastMessage
       ? {
           content: lastMessage.isDeleted ? null : lastMessage.content,
@@ -224,8 +227,15 @@ const getMessages = async (conversationId, userId) => {
   return messages.map((msg) => formatMessage(msg, userId));
 };
 
-const sendMessage = async (conversationId, senderId, content) => {
-  await verifyConversationAccess(conversationId, senderId);
+const sendMessage = async (conversationId, senderId, content, io = null) => {
+  const conversation = await verifyConversationAccess(conversationId, senderId);
+
+  const priorMessagesFromSender = await prisma.message.count({
+    where: {
+      conversationId,
+      senderId,
+    },
+  });
 
   const message = await prisma.message.create({
     data: {
@@ -245,6 +255,24 @@ const sendMessage = async (conversationId, senderId, content) => {
     where: { id: conversationId },
     data: { updatedAt: new Date() },
   });
+
+  if (priorMessagesFromSender === 0) {
+    const recipientId =
+      conversation.hostId === senderId
+        ? conversation.participantId
+        : conversation.hostId;
+
+    try {
+      await notificationService.notifyFirstMessageReceived(io, {
+        recipientId,
+        message,
+        conversation,
+        sender: message.sender,
+      });
+    } catch (error) {
+      console.error('Failed to create message notification:', error);
+    }
+  }
 
   return formatMessage(message, senderId);
 };

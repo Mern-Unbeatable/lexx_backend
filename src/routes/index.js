@@ -8,6 +8,7 @@ const locationRoutes = require('./location.routes');
 const courseRoutes = require('./course.routes');
 const chatRoutes = require('./chat.routes');
 const reviewRoutes = require('./review.routes');
+const notificationRoutes = require('./notification.routes');
 
 const router = express.Router();
 
@@ -20,5 +21,6 @@ router.use('/location', locationRoutes);
 router.use('/courses', courseRoutes);
 router.use('/chat', chatRoutes);
 router.use('/reviews', reviewRoutes);
+router.use('/notifications', notificationRoutes);
 
 module.exports = router;

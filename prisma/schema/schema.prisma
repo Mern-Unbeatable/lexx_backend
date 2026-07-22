@@ -32,6 +32,13 @@ enum GameStatus {
   CANCELLED
 }
 
+enum NotificationType {
+  JOIN_REQUEST_RECEIVED
+  JOIN_REQUEST_ACCEPTED
+  JOIN_REQUEST_DECLINED
+  NEW_MESSAGE
+}
+
 model User {
   id              String   @id @default(uuid())
   firstName       String
@@ -57,6 +64,7 @@ model User {
   reviewsReceived            Review[]             @relation("ReviewsReceived")
   conversationsAsHost        Conversation[]       @relation("ConversationHost")
   conversationsAsParticipant Conversation[]       @relation("ConversationParticipant")
+  notifications              Notification[]
 
   @@map("users")
 }
@@ -195,4 +203,24 @@ model Review {
 
   @@unique([gameId, reviewerId, revieweeId])
   @@map("reviews")
+}
+
+model Notification {
+  id            String           @id @default(uuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          NotificationType
+  title         String
+  body          String           @db.Text
+  joinRequestId String?
+  gameId        String?
+  conversationId String?
+  messageId     String?
+  targetTab     String?
+  readAt        DateTime?
+  createdAt     DateTime         @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@map("notifications")
 }

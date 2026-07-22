@@ -38,6 +38,7 @@ const setupSocket = (httpServer) => {
 
   io.on('connection', (socket) => {
     console.log(`User connected: ${socket.user.id}`);
+    socket.join(`user:${socket.user.id}`);
 
     socket.on('join_conversation', async ({ conversationId }) => {
       try {
@@ -55,7 +56,12 @@ const setupSocket = (httpServer) => {
 
     socket.on('send_message', async ({ conversationId, content }) => {
       try {
-        const message = await chatService.sendMessage(conversationId, socket.user.id, content);
+        const message = await chatService.sendMessage(
+          conversationId,
+          socket.user.id,
+          content,
+          io,
+        );
         io.to(`conversation:${conversationId}`).emit('new_message', message);
       } catch (error) {
         socket.emit('error', { message: error.message });

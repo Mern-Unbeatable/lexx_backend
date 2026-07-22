@@ -2,10 +2,12 @@ const joinRequestService = require('../services/joinRequest.service');
 const { paginateItems } = require('../utils/pagination');
 
 const requestToJoin = async (req, res) => {
+  const io = req.app.get('io');
   const joinRequest = await joinRequestService.createJoinRequest(
     req.user.id,
     req.params.gameId,
-    req.body.message
+    req.body.message,
+    io
   );
 
   res.status(201).json({
@@ -16,7 +18,8 @@ const requestToJoin = async (req, res) => {
 };
 
 const acceptRequest = async (req, res) => {
-  const result = await joinRequestService.acceptJoinRequest(req.user.id, req.params.id);
+  const io = req.app.get('io');
+  const result = await joinRequestService.acceptJoinRequest(req.user.id, req.params.id, io);
 
   res.status(200).json({
     success: true,
@@ -26,7 +29,8 @@ const acceptRequest = async (req, res) => {
 };
 
 const declineRequest = async (req, res) => {
-  const result = await joinRequestService.declineJoinRequest(req.user.id, req.params.id);
+  const io = req.app.get('io');
+  const result = await joinRequestService.declineJoinRequest(req.user.id, req.params.id, io);
 
   res.status(200).json({
     success: true,
