@@ -87,4 +87,45 @@ const queueOtpEmail = (email, code, type) => {
   setImmediate(() => attemptDelivery());
 };
 
-module.exports = { sendOtpEmail, queueOtpEmail };
+const CONTACT_ADMIN_EMAIL =
+  process.env.CONTACT_ADMIN_EMAIL || 'Admin@golflinking.com';
+
+const sendContactEmail = async ({ name, email, message }) => {
+  const subject = `Golf Linking contact form — ${name}`;
+  const text = [
+    `Name: ${name}`,
+    `Email: ${email}`,
+    '',
+    'Message:',
+    message,
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; color: #17211b;">
+      <h2 style="color: #287052;">New contact form submission</h2>
+      <p><strong>Name:</strong> ${name}</p>
+      <p><strong>Email:</strong> <a href="mailto:${email}">${email}</a></p>
+      <p style="margin-top: 20px;"><strong>Message:</strong></p>
+      <p style="white-space: pre-wrap; line-height: 1.5;">${message}</p>
+    </div>
+  `;
+
+  const mailTransporter = getTransporter();
+
+  if (!mailTransporter) {
+    console.log('[DEV] Contact form submission:');
+    console.log({ to: CONTACT_ADMIN_EMAIL, name, email, message });
+    return;
+  }
+
+  await mailTransporter.sendMail({
+    from: process.env.SMTP_FROM || `"Golf Links" <${process.env.SMTP_USER}>`,
+    to: CONTACT_ADMIN_EMAIL,
+    replyTo: email,
+    subject,
+    text,
+    html,
+  });
+};
+
+module.exports = { sendOtpEmail, queueOtpEmail, sendContactEmail };
