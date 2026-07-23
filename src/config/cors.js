@@ -1,12 +1,6 @@
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://golflinks.cloud',
-  'https://www.golflinks.cloud',
-  'http://golflinks.cloud',
-  'http://www.golflinks.cloud',
-  'https://golflinks.com',
-  'https://www.golflinks.com',
-  'http://golflinks.com',
-  'http://www.golflinks.com',
+  'https://www.golflinking.com',
+  'https://golflinking.com',
 ];
 
 const LOCAL_DEV_ORIGINS = [
