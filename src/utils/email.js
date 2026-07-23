@@ -118,7 +118,7 @@ const sendContactEmail = async ({ name, email, message }) => {
   if (!mailTransporter) {
     console.log('[DEV] Contact form submission:');
     console.log({ to: recipientEmail, name, email, message });
-    return;
+    return recipientEmail;
   }
 
   await mailTransporter.sendMail({
@@ -129,6 +129,8 @@ const sendContactEmail = async ({ name, email, message }) => {
     text,
     html,
   });
+
+  return recipientEmail;
 };
 
 module.exports = { sendOtpEmail, queueOtpEmail, sendContactEmail };
