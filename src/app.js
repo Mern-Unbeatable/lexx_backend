@@ -40,7 +40,11 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error('Error:', err);
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (!isProduction || !err.isOperational) {
+    console.error('Error:', err);
+  }
 
   const statusCode = err.statusCode || 500;
   const message = err.isOperational ? err.message : 'Internal Server Error';
