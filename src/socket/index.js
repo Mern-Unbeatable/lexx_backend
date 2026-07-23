@@ -2,11 +2,12 @@ const { Server } = require('socket.io');
 const { verifyToken } = require('../utils/jwt');
 const prisma = require('../config/database');
 const chatService = require('../services/chat.service');
+const { getAllowedOrigins } = require('../config/cors');
 
 const setupSocket = (httpServer) => {
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: getAllowedOrigins(),
       methods: ['GET', 'POST'],
     },
   });
