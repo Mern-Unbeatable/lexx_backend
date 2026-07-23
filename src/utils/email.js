@@ -111,16 +111,19 @@ const sendContactEmail = async ({ name, email, message }) => {
   `;
 
   const mailTransporter = getTransporter();
+  const recipientEmail = CONTACT_ADMIN_EMAIL;
+
+  console.log(`[CONTACT] Contact form email will be sent to: ${recipientEmail}`);
 
   if (!mailTransporter) {
     console.log('[DEV] Contact form submission:');
-    console.log({ to: CONTACT_ADMIN_EMAIL, name, email, message });
+    console.log({ to: recipientEmail, name, email, message });
     return;
   }
 
   await mailTransporter.sendMail({
     from: process.env.SMTP_FROM || `"Golf Links" <${process.env.SMTP_USER}>`,
-    to: CONTACT_ADMIN_EMAIL,
+    to: recipientEmail,
     replyTo: email,
     subject,
     text,
