@@ -614,13 +614,13 @@
       "name": "Reviews",
       "item": [
         {
-          "name": "Submit Review (rating only)",
+          "name": "Submit Review",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"revieweeId\": \"{{userId}}\",\n  \"rating\": 5\n}"
+              "raw": "{\n  \"revieweeId\": \"{{userId}}\",\n  \"punctuality\": 5,\n  \"friendliness\": 4,\n  \"handicapAccuracy\": 5,\n  \"notes\": \"Great company on the round.\"\n}"
             },
             "url": "{{baseUrl}}/api/reviews/{{gameId}}"
           }

@@ -3,6 +3,7 @@ const AppError = require('../utils/appError');
 const { isGamePast } = require('../utils/gameDate');
 const { formatUserName } = require('../utils/name');
 const notificationService = require('./notification.service');
+const { summarizeReviews, REVIEW_SELECT } = require('../utils/reviewStats');
 
 const createJoinRequest = async (userId, gameId, message, io = null) => {
   const game = await prisma.game.findUnique({
@@ -140,7 +141,7 @@ const acceptJoinRequest = async (hostId, requestId, io = null) => {
             lastName: true,
             age: true,
             handicap: true,
-            reviewsReceived: { select: { rating: true } },
+            reviewsReceived: { select: REVIEW_SELECT },
           },
         },
       },
@@ -272,7 +273,7 @@ const getHostingGames = async (hostId) => {
               lastName: true,
               age: true,
               handicap: true,
-              reviewsReceived: { select: { rating: true } },
+              reviewsReceived: { select: REVIEW_SELECT },
             },
           },
         },
@@ -402,7 +403,7 @@ const getPastJoinedGames = async (userId) => {
               lastName: true,
               age: true,
               handicap: true,
-              reviewsReceived: { select: { rating: true } },
+              reviewsReceived: { select: REVIEW_SELECT },
             },
           },
           reviews: {
@@ -421,10 +422,7 @@ const getPastJoinedGames = async (userId) => {
 
   return pastRequests.map((request) => {
     const ratings = request.game.host.reviewsReceived || [];
-    const avgRating =
-      ratings.length > 0
-        ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
-        : null;
+    const summary = summarizeReviews(ratings);
     const existingReview = request.game.reviews.find(
       (review) =>
         review.reviewerId === userId && review.revieweeId === request.game.host.id,
@@ -451,8 +449,8 @@ const getPastJoinedGames = async (userId) => {
         name: formatUserName(request.game.host),
         age: request.game.host.age,
         handicap: request.game.host.handicap,
-        rating: avgRating,
-        reviewCount: ratings.length,
+        rating: summary.averageRating,
+        reviewCount: summary.reviewCount,
       },
     };
   });
@@ -471,7 +469,7 @@ const getJoinedGames = async (userId) => {
               lastName: true,
               age: true,
               handicap: true,
-              reviewsReceived: { select: { rating: true } },
+              reviewsReceived: { select: REVIEW_SELECT },
             },
           },
           conversations: {
@@ -490,10 +488,7 @@ const getJoinedGames = async (userId) => {
 
   for (const request of requests) {
     const ratings = request.game.host.reviewsReceived || [];
-    const avgRating =
-      ratings.length > 0
-        ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
-        : null;
+    const summary = summarizeReviews(ratings);
 
     const formatted = {
       id: request.id,
@@ -512,8 +507,8 @@ const getJoinedGames = async (userId) => {
         name: formatUserName(request.game.host),
         age: request.game.host.age,
         handicap: request.game.host.handicap,
-        rating: avgRating,
-        reviewCount: ratings.length,
+        rating: summary.averageRating,
+        reviewCount: summary.reviewCount,
       },
       canChat: request.status === 'ACCEPTED',
       conversationId:
@@ -619,10 +614,7 @@ const getMyGamesCounts = async (userId) => {
 
 const formatJoinRequest = (request, conversationByParticipant = new Map()) => {
   const ratings = request.user?.reviewsReceived || [];
-  const avgRating =
-    ratings.length > 0
-      ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
-      : null;
+  const summary = summarizeReviews(ratings);
 
   return {
     id: request.id,
@@ -639,8 +631,8 @@ const formatJoinRequest = (request, conversationByParticipant = new Map()) => {
           name: formatUserName(request.user),
           age: request.user.age,
           handicap: request.user.handicap,
-          rating: avgRating,
-          reviewCount: ratings.length,
+          rating: summary.averageRating,
+          reviewCount: summary.reviewCount,
         }
       : undefined,
   };

@@ -4,6 +4,7 @@ const { calculateDistanceKm, getBoundingBox } = require('../utils/distance');
 const { getCalendarDateRange, parseCalendarDate } = require('../utils/calendarDate');
 const { getPaginationParams, buildPagination } = require('../utils/pagination');
 const { formatUserName } = require('../utils/name');
+const { summarizeReviews, REVIEW_SELECT } = require('../utils/reviewStats');
 
 const GAME_INCLUDE = {
   host: {
@@ -13,7 +14,7 @@ const GAME_INCLUDE = {
       lastName: true,
       age: true,
       handicap: true,
-      reviewsReceived: { select: { rating: true } },
+      reviewsReceived: { select: REVIEW_SELECT },
     },
   },
   joinRequests: {
@@ -266,10 +267,7 @@ const formatGame = (game, { viewerJoinStatus = null } = {}) => {
   const acceptedCount = game.joinRequests?.length || 0;
   const spotsLeft = game.spotsAvailable - acceptedCount;
   const ratings = game.host?.reviewsReceived || [];
-  const avgRating =
-    ratings.length > 0
-      ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 10) / 10
-      : null;
+  const summary = summarizeReviews(ratings);
 
   return {
     id: game.id,
@@ -296,8 +294,8 @@ const formatGame = (game, { viewerJoinStatus = null } = {}) => {
           name: formatUserName(game.host),
           age: game.host.age,
           handicap: game.host.handicap,
-          rating: avgRating,
-          reviewCount: ratings.length,
+          rating: summary.averageRating,
+          reviewCount: summary.reviewCount,
         }
       : undefined,
   };

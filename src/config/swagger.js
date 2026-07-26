@@ -220,10 +220,19 @@ Values are **uppercase strings**. Clients send them only where documented below;
         },
         SubmitReviewRequest: {
           type: 'object',
-          required: ['revieweeId', 'rating'],
+          required: ['revieweeId', 'punctuality', 'friendliness', 'handicapAccuracy'],
           properties: {
             revieweeId: { type: 'string', format: 'uuid' },
-            rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+            punctuality: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+            friendliness: { type: 'integer', minimum: 1, maximum: 5, example: 4 },
+            handicapAccuracy: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+            notes: { type: 'string', maxLength: 2000, example: 'Great company on the round.' },
+            rating: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 5,
+              description: 'Optional overall rating. Computed from category scores when omitted.',
+            },
           },
         },
         SuccessResponse: {

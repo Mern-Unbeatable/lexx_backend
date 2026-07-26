@@ -1,5 +1,6 @@
 const prisma = require('../config/database');
 const AppError = require('../utils/appError');
+const { summarizeReviews, REVIEW_SELECT } = require('../utils/reviewStats');
 
 const getProfile = async (userId) => {
   const user = await prisma.user.findUnique({
@@ -32,13 +33,10 @@ const getProfile = async (userId) => {
 
   const reviews = await prisma.review.findMany({
     where: { revieweeId: userId },
-    select: { rating: true },
+    select: REVIEW_SELECT,
   });
 
-  const avgRating =
-    reviews.length > 0
-      ? Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10
-      : null;
+  const summary = summarizeReviews(reviews);
 
   return {
     id: user.id,
@@ -46,8 +44,9 @@ const getProfile = async (userId) => {
     roundsPlayed,
     roundsHosted,
     memberSince: user.createdAt,
-    averageRating: avgRating,
-    totalReviews: reviews.length,
+    averageRating: summary.averageRating,
+    totalReviews: summary.reviewCount,
+    categoryAverages: summary.categoryAverages,
     personalInfo: {
       firstName: user.firstName,
       lastName: user.lastName,
@@ -74,20 +73,11 @@ const updateProfile = async (userId, data) => {
     throw new AppError('No valid fields to update', 400);
   }
 
-  const user = await prisma.user.update({
+  await prisma.user.update({
     where: { id: userId },
     data: updateData,
     select: {
       id: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-      phone: true,
-      location: true,
-      homeCourse: true,
-      about: true,
-      handicap: true,
-      createdAt: true,
     },
   });
 

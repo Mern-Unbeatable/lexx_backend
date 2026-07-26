@@ -190,16 +190,19 @@ model MessageReadReceipt {
 }
 
 model Review {
-  id         String   @id @default(uuid())
-  gameId     String
-  game       Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  reviewerId String
-  reviewer   User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
-  revieweeId String
-  reviewee   User     @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Cascade)
-  rating     Int
-  comment    String?  @db.Text
-  createdAt  DateTime @default(now())
+  id                String   @id @default(uuid())
+  gameId            String
+  game              Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  reviewerId        String
+  reviewer          User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  revieweeId        String
+  reviewee          User     @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Cascade)
+  rating            Int
+  punctuality       Int
+  friendliness      Int
+  handicapAccuracy  Int
+  comment           String?  @db.Text
+  createdAt         DateTime @default(now())
 
   @@unique([gameId, reviewerId, revieweeId])
   @@map("reviews")
