@@ -495,6 +495,20 @@ Values are **uppercase strings**. Clients send them only where documented below;
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
           responses: { 200: { description: 'Game details including status' } },
         },
+        delete: {
+          tags: ['Games'],
+          summary: 'Delete a hosted game',
+          description:
+            'Host only. A game can be deleted only if no join request has been accepted yet. Once any player is accepted, deletion is blocked.',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: 'Game deleted successfully' },
+            400: { description: 'Game has accepted players and cannot be deleted' },
+            403: { description: 'Not the host of this game' },
+            404: { description: 'Game not found' },
+          },
+        },
       },
       '/api/games/{gameId}/join': {
         post: {

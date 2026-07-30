@@ -338,8 +338,42 @@ const attachViewerContext = async (formattedGames, userId) => {
   }));
 };
 
+const deleteGame = async (hostId, gameId) => {
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    include: {
+      joinRequests: {
+        where: { status: 'ACCEPTED' },
+        select: { id: true },
+      },
+    },
+  });
+
+  if (!game) {
+    throw new AppError('Game not found', 404);
+  }
+
+  if (game.hostId !== hostId) {
+    throw new AppError('You can only delete games you host', 403);
+  }
+
+  if (game.joinRequests.length > 0) {
+    throw new AppError(
+      'This game cannot be deleted because a player has already been accepted',
+      400,
+    );
+  }
+
+  await prisma.game.delete({
+    where: { id: gameId },
+  });
+
+  return { id: gameId };
+};
+
 module.exports = {
   createGame,
   findGames,
   getGameById,
+  deleteGame,
 };

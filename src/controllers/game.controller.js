@@ -34,8 +34,19 @@ const getGameById = async (req, res) => {
   });
 };
 
+const deleteGame = async (req, res) => {
+  const result = await gameService.deleteGame(req.user.id, req.params.id);
+
+  res.status(200).json({
+    success: true,
+    message: 'Game deleted successfully',
+    data: result,
+  });
+};
+
 module.exports = {
   createGame,
   findGames,
   getGameById,
+  deleteGame,
 };

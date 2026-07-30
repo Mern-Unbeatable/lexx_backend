@@ -297,6 +297,10 @@ const getHostingGames = async (hostId) => {
       ]),
     );
 
+    const acceptedCount = game.joinRequests.filter(
+      (r) => r.status === 'ACCEPTED',
+    ).length;
+
     const formatted = {
       id: game.id,
       courseName: game.courseName,
@@ -310,6 +314,8 @@ const getHostingGames = async (hostId) => {
         formatJoinRequest(request, conversationByParticipant),
       ),
       pendingCount: game.joinRequests.filter((r) => r.status === 'PENDING').length,
+      acceptedCount,
+      canDelete: acceptedCount === 0,
     };
 
     if (isGamePast(game.date, game.time)) {

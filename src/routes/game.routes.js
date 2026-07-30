@@ -31,6 +31,12 @@ router.get(
   validate(gameIdParamSchema),
   asyncHandler(gameController.getGameById)
 );
+router.delete(
+  '/:id',
+  authenticate,
+  validate(gameIdParamSchema),
+  asyncHandler(gameController.deleteGame)
+);
 router.post(
   '/:gameId/join',
   authenticate,
