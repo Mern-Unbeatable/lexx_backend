@@ -173,9 +173,15 @@ Values are **uppercase strings**. Clients send them only where documented below;
           type: 'object',
           required: ['message'],
           description:
-            'Create a join request. Status is always set to PENDING by the server — do not send a status field.',
+            'Create a join request. Status is always set to PENDING by the server — do not send a status field. `spotsRequested` defaults to 1 and cannot exceed remaining spots.',
           properties: {
             message: { type: 'string', example: 'Looking forward to a good round!' },
+            spotsRequested: {
+              type: 'integer',
+              minimum: 1,
+              example: 2,
+              description: 'Number of spots to book (self + guests). Defaults to 1.',
+            },
           },
         },
         JoinRequest: {
@@ -186,6 +192,7 @@ Values are **uppercase strings**. Clients send them only where documented below;
             gameId: { type: 'string', format: 'uuid' },
             userId: { type: 'string', format: 'uuid' },
             message: { type: 'string' },
+            spotsRequested: { type: 'integer', example: 1 },
             status: { $ref: '#/components/schemas/JoinRequestStatus' },
             createdAt: { type: 'string', format: 'date-time' },
           },
@@ -515,7 +522,7 @@ Values are **uppercase strings**. Clients send them only where documented below;
           tags: ['Join Requests'],
           summary: 'Request to join a game',
           description:
-            'Login required. Creates a join request with JoinRequestStatus `PENDING`. Body is only `{ message }`. To change status later, use accept/decline endpoints (host only).',
+            'Login required. Creates a join request with JoinRequestStatus `PENDING`. Body: `{ message, spotsRequested? }`. `spotsRequested` defaults to 1 and must be within remaining spots. To change status later, use accept/decline endpoints (host only).',
           security: [{ bearerAuth: [] }],
           parameters: [
             { name: 'gameId', in: 'path', required: true, schema: { type: 'string' } },

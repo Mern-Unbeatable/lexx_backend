@@ -5,6 +5,7 @@ const { getCalendarDateRange, parseCalendarDate } = require('../utils/calendarDa
 const { getPaginationParams, buildPagination } = require('../utils/pagination');
 const { formatUserName } = require('../utils/name');
 const { summarizeReviews, REVIEW_SELECT } = require('../utils/reviewStats');
+const { sumSpotsRequested } = require('../utils/spots');
 
 const GAME_INCLUDE = {
   host: {
@@ -19,7 +20,7 @@ const GAME_INCLUDE = {
   },
   joinRequests: {
     where: { status: 'ACCEPTED' },
-    select: { id: true },
+    select: { id: true, spotsRequested: true },
   },
 };
 
@@ -264,8 +265,8 @@ const getSortOrder = (sort) => {
 };
 
 const formatGame = (game, { viewerJoinStatus = null } = {}) => {
-  const acceptedCount = game.joinRequests?.length || 0;
-  const spotsLeft = game.spotsAvailable - acceptedCount;
+  const filledSpots = sumSpotsRequested(game.joinRequests || []);
+  const spotsLeft = game.spotsAvailable - filledSpots;
   const ratings = game.host?.reviewsReceived || [];
   const summary = summarizeReviews(ratings);
 
@@ -344,7 +345,7 @@ const deleteGame = async (hostId, gameId) => {
     include: {
       joinRequests: {
         where: { status: 'ACCEPTED' },
-        select: { id: true },
+        select: { id: true, spotsRequested: true },
       },
     },
   });

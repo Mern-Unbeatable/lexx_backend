@@ -7,6 +7,7 @@ const joinRequestSchema = z.object({
   }),
   body: z.object({
     message: z.string().trim().min(1, 'Message is required when requesting to join'),
+    spotsRequested: z.coerce.number().int().min(1).max(20).optional().default(1),
   }),
 });
 

@@ -6,7 +6,10 @@ const requestToJoin = async (req, res) => {
   const joinRequest = await joinRequestService.createJoinRequest(
     req.user.id,
     req.params.gameId,
-    req.body.message,
+    {
+      message: req.body.message,
+      spotsRequested: req.body.spotsRequested,
+    },
     io
   );
 

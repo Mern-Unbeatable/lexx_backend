@@ -123,15 +123,16 @@ model GolfCourse {
 }
 
 model JoinRequest {
-  id        String            @id @default(uuid())
-  gameId    String
-  game      Game              @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  message   String            @db.Text
-  status    JoinRequestStatus @default(PENDING)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
+  id             String            @id @default(uuid())
+  gameId         String
+  game           Game              @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message        String            @db.Text
+  spotsRequested Int               @default(1)
+  status         JoinRequestStatus @default(PENDING)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
   @@unique([gameId, userId])
   @@index([gameId])

@@ -4,12 +4,23 @@ const { isGamePast } = require('../utils/gameDate');
 const { formatUserName } = require('../utils/name');
 const notificationService = require('./notification.service');
 const { summarizeReviews, REVIEW_SELECT } = require('../utils/reviewStats');
+const { sumSpotsRequested } = require('../utils/spots');
 
-const createJoinRequest = async (userId, gameId, message, io = null) => {
+const createJoinRequest = async (
+  userId,
+  gameId,
+  { message, spotsRequested = 1 } = {},
+  io = null,
+) => {
+  const requestedSpots = parseInt(spotsRequested, 10) || 1;
+
   const game = await prisma.game.findUnique({
     where: { id: gameId },
     include: {
-      joinRequests: { where: { status: 'ACCEPTED' } },
+      joinRequests: {
+        where: { status: 'ACCEPTED' },
+        select: { id: true, spotsRequested: true },
+      },
     },
   });
 
@@ -56,9 +67,18 @@ const createJoinRequest = async (userId, gameId, message, io = null) => {
     throw new AppError('You have already requested to join this game', 409);
   }
 
-  const acceptedCount = game.joinRequests.length;
-  if (acceptedCount >= game.spotsAvailable) {
+  const filledSpots = sumSpotsRequested(game.joinRequests);
+  const spotsLeft = game.spotsAvailable - filledSpots;
+
+  if (spotsLeft <= 0) {
     throw new AppError('No spots available for this game', 400);
+  }
+
+  if (requestedSpots < 1 || requestedSpots > spotsLeft) {
+    throw new AppError(
+      `You can request between 1 and ${spotsLeft} spot${spotsLeft === 1 ? '' : 's'}`,
+      400,
+    );
   }
 
   const joinRequest = await prisma.joinRequest.create({
@@ -66,6 +86,7 @@ const createJoinRequest = async (userId, gameId, message, io = null) => {
       gameId,
       userId,
       message,
+      spotsRequested: requestedSpots,
     },
     include: {
       user: {
@@ -105,7 +126,10 @@ const acceptJoinRequest = async (hostId, requestId, io = null) => {
           host: {
             select: { id: true, firstName: true, lastName: true },
           },
-          joinRequests: { where: { status: 'ACCEPTED' } },
+          joinRequests: {
+            where: { status: 'ACCEPTED' },
+            select: { id: true, spotsRequested: true },
+          },
         },
       },
       user: true,
@@ -124,9 +148,15 @@ const acceptJoinRequest = async (hostId, requestId, io = null) => {
     throw new AppError('This request has already been processed', 400);
   }
 
-  const acceptedCount = joinRequest.game.joinRequests.length;
-  if (acceptedCount >= joinRequest.game.spotsAvailable) {
-    throw new AppError('No spots available', 400);
+  const filledSpots = sumSpotsRequested(joinRequest.game.joinRequests);
+  const spotsNeeded = Number(joinRequest.spotsRequested) || 1;
+  const spotsLeft = joinRequest.game.spotsAvailable - filledSpots;
+
+  if (spotsNeeded > spotsLeft) {
+    throw new AppError(
+      `Not enough spots left. This request needs ${spotsNeeded}, but only ${spotsLeft} remain`,
+      400,
+    );
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -147,8 +177,8 @@ const acceptJoinRequest = async (hostId, requestId, io = null) => {
       },
     });
 
-    const newAcceptedCount = acceptedCount + 1;
-    if (newAcceptedCount >= joinRequest.game.spotsAvailable) {
+    const newFilledSpots = filledSpots + spotsNeeded;
+    if (newFilledSpots >= joinRequest.game.spotsAvailable) {
       await tx.game.update({
         where: { id: joinRequest.gameId },
         data: { status: 'FULL' },
@@ -626,6 +656,7 @@ const formatJoinRequest = (request, conversationByParticipant = new Map()) => {
     id: request.id,
     status: request.status,
     message: request.message,
+    spotsRequested: Number(request.spotsRequested) || 1,
     createdAt: request.createdAt,
     conversationId:
       request.status === 'ACCEPTED'
