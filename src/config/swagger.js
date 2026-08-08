@@ -222,6 +222,7 @@ Values are **uppercase strings**. Clients send them only where documented below;
             phone: { type: 'string' },
             location: { type: 'string' },
             homeCourse: { type: 'string' },
+            handicap: { type: 'number', minimum: 0, maximum: 54, example: 12.4 },
             about: { type: 'string' },
           },
         },

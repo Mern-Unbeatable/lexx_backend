@@ -9,6 +9,11 @@ const updateProfileSchema = z.object({
       location: z.string().trim().optional(),
       homeCourse: z.string().trim().optional(),
       about: z.string().trim().optional(),
+      handicap: z.coerce
+        .number()
+        .min(0, 'Handicap must be 0 or higher')
+        .max(54, 'Handicap must be at most 54')
+        .optional(),
     })
     .refine((data) => Object.keys(data).length > 0, {
       message: 'At least one field is required to update profile',

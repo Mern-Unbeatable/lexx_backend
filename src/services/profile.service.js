@@ -60,12 +60,21 @@ const getProfile = async (userId) => {
 };
 
 const updateProfile = async (userId, data) => {
-  const allowedFields = ['firstName', 'lastName', 'phone', 'location', 'homeCourse', 'about'];
+  const allowedFields = [
+    'firstName',
+    'lastName',
+    'phone',
+    'location',
+    'homeCourse',
+    'about',
+    'handicap',
+  ];
   const updateData = {};
 
   for (const field of allowedFields) {
     if (data[field] !== undefined) {
-      updateData[field] = data[field];
+      updateData[field] =
+        field === 'handicap' ? parseFloat(data[field]) : data[field];
     }
   }
 
