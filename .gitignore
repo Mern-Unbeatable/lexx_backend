@@ -12,6 +12,7 @@ yarn-error.log*
 Thumbs.db
 
 # IDE
+.vscode/
 .idea/
 *.swp
 *.swo
@@ -28,6 +29,4 @@ build/
 temp_auto_push.bat
 temp_interactive_push.bat
 # environment variables
-branch_structure.json
-config.bat
-.gitignore
+.env
